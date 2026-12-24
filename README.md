@@ -1,0 +1,63 @@
+# DDDeck
+
+DDDeck is a 480×272 touch panel for a Bambu Lab printer. It connects to your
+[Bambuddy server](https://github.com/maziggy/bambuddy) over WiFi and shows printer status,
+the queue, and a few actions you want while standing at the machine.
+
+The firmware currently builds for the Guition JC4827W543 (ESP32-S3, 4.3″ 480×272). Capacitive
+(`jc4827w543c`) and resistive (`jc4827w543r`) boards share the display. The resistive board
+also has a PN532 NFC reader, used on the Assign screen.
+
+The screens start on Home: Bambuddy link, fleet counts, Printers, and Assign. Shared behaviour
+lives in `src/ui/logic/` and `src/ui/core/`. Pixel layout for this screen lives in
+`src/ui/480x272/`. A later screen size can add another folder beside it; see
+[boards/README.md](boards/README.md).
+
+## Build and flash
+
+Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html).
+
+```bash
+pio run -e jc4827w543r
+pio run -e jc4827w543r -t upload
+pio device monitor -b 115200
+```
+
+Use `jc4827w543c` for the capacitive board. These profiles have compile checks only; they
+have not yet been run on the real JC4827 with this firmware.
+
+On first boot the panel offers a setup network. Join it from a phone, choose WiFi, then open
+the settings page and enter the Bambuddy address, API key, and printer.
+
+## Simulator
+
+The desktop simulator runs the 480×272 UI in an SDL2 window. On macOS, install SDL2 with
+`brew install sdl2`. On Debian or Ubuntu, install `libsdl2-dev` and `libcurl4-openssl-dev`.
+
+```bash
+pio run -e sim -t exec
+```
+
+The window starts on Home. Left and right arrows change sample printer states. Click or hold
+with the mouse. **Q** quits. **Assign** opens the spool screen. Tapping an empty **Scan printer**
+or **Scan spool** card injects a sample tag.
+
+To view a real Bambuddy, set `BAMBUDDY_URL` and `BAMBUDDY_KEY`, then:
+
+```bash
+.pio/build/sim/program --live
+```
+
+Live mode reads status and suppresses writes.
+
+## Tests
+
+```bash
+pio test -e test
+```
+
+## License
+
+DDDeck is available under the [GNU Affero General Public License v3](LICENSE). Code originally
+written for Bambuddy Panel remains credited under the MIT license in [NOTICE](NOTICE). Bundled
+icons, fonts, and libraries have their own [licenses and credits](THIRD_PARTY.md).

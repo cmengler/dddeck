@@ -1,0 +1,15 @@
+.pio/
+.vscode/
+platformio_override.ini
+shots/
+notices/
+.DS_Store
+__pycache__/
+site/
+.env
+.env.*
+!.env.example
+.venv/
+dist/
+*.bin
+*.log

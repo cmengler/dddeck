@@ -11,6 +11,7 @@
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
+#include <utility>
 
 static const uint32_t POLL_MS = 4000;
 static const uint32_t HEALTH_LOG_MS = 60000;
@@ -26,7 +27,8 @@ struct QueuedCommand {
   CommandTarget expected;
   uint32_t request, queuedAt;
 };
-// The spool list: the task's own, and the copy the screen reads rows from (under `lock`).
+// The spool list: the one the task reads into, and the one the screen reads rows from (under
+// `lock`). They trade places when a list has been read.
 static SpoolStore taskSpools, sharedSpools;
 // The whole queue, the same way.
 static QueueStore taskQueue, sharedQueue;
@@ -50,15 +52,6 @@ static void publish_queue()
   xSemaphoreGive(lock);
 }
 
-static void publish_spools()
-{
-  xSemaphoreTake(lock, portMAX_DELAY);
-  if (!spools_copy(taskSpools, sharedSpools)) {
-    sharedSpools.state = SpoolState::Failed;
-    sharedSpools.code = ERR_NO_MEMORY;
-  }
-  xSemaphoreGive(lock);
-}
 
 static bool begin_request(HTTPClient &http, WiFiClient &client, const char *path)
 {
@@ -116,7 +109,8 @@ static int send_request(const Job &job, const Request &r, const char *body, Comm
   return code;
 }
 
-static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter, void *)
+template <typename Read>
+static int get(const char *path, Read read)
 {
   if (int err = precheck()) return err;
   ResponseClient client;
@@ -127,9 +121,28 @@ static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter
   int code = http.GET();
   if (uint32_t now = parse_http_date(http.header("Date").c_str())) serverNow = now;
   if (client.exceeded()) code = ERR_BAD_JSON;
-  if (code == 200) code = read_json(http, doc, filter);
+  if (code == 200) code = read(http);
   http.end();
   return code;
+}
+
+static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter, void *)
+{
+  return get(path, [&](HTTPClient &http) { return read_json(http, doc, filter); });
+}
+
+static int fetch_list(const char *path, const JsonDocument &filter, EachFn each, void *eachCtx, void *)
+{
+  return get(path, [&](HTTPClient &http) { return read_list(http, filter, each, eachCtx); });
+}
+
+static void read_spools()
+{
+  poll_spools(taskSpools, fetch_list, nullptr);
+  Serial.printf("[bambuddy] spools -> %d, %d of %d kept\n", taskSpools.code, taskSpools.count, taskSpools.total);
+  xSemaphoreTake(lock, portMAX_DELAY);
+  std::swap(taskSpools, sharedSpools);
+  xSemaphoreGive(lock);
 }
 
 static void process_command(const QueuedCommand &command)
@@ -319,13 +332,15 @@ static void task(void *)
 
     QueuedCommand command;
     bool received = xQueueReceive(commands, &command, 0) == pdTRUE;
-    bool loadSpools = received && command.job.cmd == Command::LoadSpools;
 
     if (received && is_queue_command(command.job.cmd)) {
       process_queue_command(command);
       received = false;
     } else if (received && (command.job.cmd == Command::LoadJob || command.job.cmd == Command::LoadTrays)) {
       process_job_read(command.job);
+      received = false;
+    } else if (received && command.job.cmd == Command::LoadSpools) {
+      read_spools();
       received = false;
     }
 
@@ -349,15 +364,9 @@ static void task(void *)
       }
       if (!listed) read_roster(true);
     } else {
-      if (loadSpools) {
-        poller_after_command(poller, command.job, 0);
-        publish_spools();
-      } else if (received) {
-        process_command(command);
-      }
+      if (received) process_command(command);
       poll_once(poller, local, fetch, nullptr);
-      if (loadSpools) publish_spools();
-      else if (received) local.settledRequest = command.request;
+      if (received) local.settledRequest = command.request;
       if (millis() - namesAt >= ROSTER_NAMES_MS) read_roster(false);
     }
 
@@ -379,7 +388,6 @@ bool bambuddy_begin()
 {
   poller.printerId = settings.printerId;
   local.printerId = settings.printerId; // so the list can outline it before a status has arrived
-  poller.spools = &taskSpools;
   lock = xSemaphoreCreateMutex();
   commands = xQueueCreate(4, sizeof(QueuedCommand));
   // 12 KB: the HTTP client and the JSON reader sit on this stack. The roster itself does not.
@@ -396,6 +404,11 @@ bool bambuddy_send(Command c, int arg, int arg2, CommandTarget target, uint32_t 
 {
   QueuedCommand queued = {{c, arg, arg2}, target, request, millis()};
   if (!commands || xQueueSend(commands, &queued, 0) != pdTRUE) return false;
+  if (c == Command::LoadSpools) { // the old list is not what was asked for
+    xSemaphoreTake(lock, portMAX_DELAY);
+    sharedSpools.state = SpoolState::Loading;
+    xSemaphoreGive(lock);
+  }
   if (worker) xTaskNotifyGive(worker); // the task waits on a notification, not on the queue
   return true;
 }
@@ -412,19 +425,38 @@ void bambuddy_watch_fleet(bool queue) { wish_for(true, queue, 0); }
 
 void bambuddy_select(int printerId) { wish_for(false, false, printerId); }
 
-int bambuddy_spools(const char *material, int offset, Spool *out, int max, int &total, SpoolState &state)
+int bambuddy_spools(const char *material, int colour, int offset, Spool *out, int max, int &total, SpoolState &state)
 {
   total = 0;
   state = SpoolState::None;
   if (!lock) return 0;
   xSemaphoreTake(lock, portMAX_DELAY);
   state = sharedSpools.state;
-  int n = spools_page(sharedSpools, material, offset, out, max, total);
+  int n = spools_page(sharedSpools, material, colour, offset, out, max, total);
   xSemaphoreGive(lock);
   return n;
 }
 
-int bambuddy_spool_materials(char out[][SPOOL_MATERIAL], int max)
+SpoolState bambuddy_spool_state()
+{
+  if (!lock) return SpoolState::None;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  SpoolState state = sharedSpools.state;
+  xSemaphoreGive(lock);
+  return state;
+}
+
+int bambuddy_spool_colours(const char *material, int out[SPOOL_COLOURS])
+{
+  for (int i = 0; i < SPOOL_COLOURS; i++) out[i] = 0;
+  if (!lock) return 0;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  int n = spools_count_colours(sharedSpools, material, out);
+  xSemaphoreGive(lock);
+  return n;
+}
+
+int bambuddy_spool_materials(SpoolMaterial *out, int max)
 {
   if (!lock) return 0;
   xSemaphoreTake(lock, portMAX_DELAY);

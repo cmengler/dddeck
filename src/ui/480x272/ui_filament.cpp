@@ -84,11 +84,11 @@ static void page_fire(UiButton &b)
 // with the one the list shows now.
 static void material_fire(UiButton &)
 {
-  char list[MAX_MATERIALS][SPOOL_MATERIAL];
+  SpoolMaterial list[MAX_MATERIALS];
   int n = bambuddy_spool_materials(list, MAX_MATERIALS);
   int at = 0; // "All types"
   for (int i = 0; i < n; i++)
-    if (strcasecmp(list[i], material) == 0) at = i + 1;
+    if (strcasecmp(list[i].name, material) == 0) at = i + 1;
   pickPage = page;
   mode = Mode::Material;
   page = at / GRID;
@@ -98,11 +98,11 @@ static void material_fire(UiButton &)
 // A material in the grid: the spool list shows that one from its first page.
 static void grid_fire(UiButton &b)
 {
-  char list[MAX_MATERIALS][SPOOL_MATERIAL];
+  SpoolMaterial list[MAX_MATERIALS];
   int n = bambuddy_spool_materials(list, MAX_MATERIALS);
   int at = page * GRID + b.tag; // 0 is "All types"
   if (at > n) return;
-  snprintf(material, sizeof(material), "%s", at == 0 ? "" : list[at - 1]);
+  snprintf(material, sizeof(material), "%s", at == 0 ? "" : list[at - 1].name);
   materialChosen = true;
   mode = Mode::Pick;
   page = 0;
@@ -280,11 +280,7 @@ bool filament_tick()
     return true;
   }
   if (mode == Mode::Slots) return false;
-  Spool none;
-  int total;
-  SpoolState state;
-  bambuddy_spools("", 0, &none, 0, total, state);
-  return state != drawnState;
+  return bambuddy_spool_state() != drawnState;
 }
 
 static void set_swatch(int i, bool any, uint32_t rgb)
@@ -349,20 +345,20 @@ static const char *not_ready_note(SpoolState state)
 // The inventory's spools of one material, with "take it out" first when the slot has a spool.
 static void draw_spools()
 {
-  char list[MAX_MATERIALS][SPOOL_MATERIAL];
+  SpoolMaterial list[MAX_MATERIALS];
   int materials = bambuddy_spool_materials(list, MAX_MATERIALS);
   // Start on what the printer says is in the slot, when the inventory has that material.
   if (!materialChosen && materials > 0) {
     material[0] = 0;
     for (int i = 0; i < materials; i++)
-      if (strcasecmp(list[i], picked.type) == 0) snprintf(material, sizeof(material), "%s", list[i]);
+      if (strcasecmp(list[i].name, picked.type) == 0) snprintf(material, sizeof(material), "%s", list[i].name);
     materialChosen = true;
   }
 
   const int extra = pickedSpool ? 1 : 0; // the "take it out" row
   int total = 0;
   SpoolState state;
-  bambuddy_spools(material, 0, shown, 0, total, state);
+  bambuddy_spools(material, ANY_COLOUR, 0, shown, 0, total, state);
   drawnState = state;
   pages = (total + extra + ROWS - 1) / ROWS;
   if (pages < 1) pages = 1;
@@ -375,7 +371,7 @@ static void draw_spools()
 
   int offset = page * ROWS - extra;
   int first = offset < 0 ? 0 : offset;
-  int got = ready ? bambuddy_spools(material, first, shown, ROWS, total, state) : 0;
+  int got = ready ? bambuddy_spools(material, ANY_COLOUR, first, shown, ROWS, total, state) : 0;
   char buf[72], left[20];
   int used = 0;
   for (int i = 0; i < ROWS; i++) {
@@ -420,12 +416,9 @@ static void draw_spools()
 // list shows now stands out.
 static void draw_materials()
 {
-  char list[MAX_MATERIALS][SPOOL_MATERIAL];
+  SpoolMaterial list[MAX_MATERIALS];
   int n = bambuddy_spool_materials(list, MAX_MATERIALS);
-  Spool none;
-  int total;
-  SpoolState state;
-  bambuddy_spools("", 0, &none, 0, total, state);
+  const SpoolState state = bambuddy_spool_state();
   drawnState = state;
   bool ready = state == SpoolState::Ready;
   pages = (n + 1 + GRID - 1) / GRID;
@@ -439,7 +432,7 @@ static void draw_materials()
       continue;
     }
     lv_obj_remove_flag(btnGrid[i].btn, LV_OBJ_FLAG_HIDDEN);
-    const char *name = at == 0 ? "All types" : list[at - 1];
+    const char *name = at == 0 ? "All types" : list[at - 1].name;
     bool current = at == 0 ? !material[0] : strcasecmp(name, material) == 0;
     ui_button_set(btnGrid[i], name, current ? Kind::Neutral : Kind::Quiet, false, Icon::None, uint64_t(at) + 1);
   }

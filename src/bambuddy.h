@@ -263,8 +263,10 @@ void bambuddy_select(int printerId);
 // The spool list is too big to hand around whole: the background task keeps it, and the
 // screen asks for the few rows it is showing. Send Command::LoadSpools to have it read.
 #include "spools.h"
-// Up to `max` spools of `material` (empty: all), starting at the `offset`-th such. Returns how
+// Up to `max` spools of `material` (empty: all) and `colour` (or ANY_COLOUR), starting at the `offset`-th such. Returns how
 // many it gave; `total` is how many there are, `state` how the reading stands.
-int bambuddy_spools(const char *material, int offset, Spool *out, int max, int &total, SpoolState &state);
-int bambuddy_spool_materials(char out[][SPOOL_MATERIAL], int max); // the materials there are, in order
+int bambuddy_spools(const char *material, int colour, int offset, Spool *out, int max, int &total, SpoolState &state);
+SpoolState bambuddy_spool_state();
+int bambuddy_spool_materials(SpoolMaterial *out, int max); // the most common first
+int bambuddy_spool_colours(const char *material, int out[SPOOL_COLOURS]); // how many of each; returns the sum
 bool bambuddy_spool(int id, Spool &out); // one retained spool, by Bambuddy id

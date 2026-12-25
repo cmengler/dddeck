@@ -644,8 +644,6 @@ static int fake_fetch(const char *path, JsonDocument &doc, const JsonDocument &f
     json = b.queue.c_str();
   } else if (p.find("/print-log/") != std::string::npos) {
     json = b.lastRun.c_str();
-  } else if (p.find("/inventory/spools") != std::string::npos) {
-    json = SPOOLS;
   } else if (p.find("/inventory/assignments") != std::string::npos) {
     json = "[]";
   } else if (p.find("/maintenance/") != std::string::npos) {
@@ -655,6 +653,22 @@ static int fake_fetch(const char *path, JsonDocument &doc, const JsonDocument &f
   }
   deserializeJson(doc, json, DeserializationOption::Filter(filter));
   return 200;
+}
+
+struct StringReader {
+  const std::string &s;
+  size_t at = 0;
+  int read() { return at < s.size() ? (unsigned char)s[at++] : -1; }
+};
+
+// `ctx` is the answer and its code.
+static int list_fetch(const char *path, const JsonDocument &filter, EachFn each, void *eachCtx, void *ctx)
+{
+  const auto &answer = *(std::pair<std::string, int> *)ctx;
+  TEST_ASSERT_EQUAL_STRING("/api/v1/inventory/spools", path);
+  StringReader in{answer.first};
+  if (answer.second != 200) return answer.second;
+  return read_each(in, filter, each, eachCtx) ? 200 : ERR_BAD_JSON;
 }
 
 static void test_poll_round_asks_in_order()
@@ -1569,13 +1583,17 @@ static void test_assignments_for_this_printer()
   TEST_ASSERT_EQUAL_INT(2, s.assignedCount);
 }
 
-static void test_spool_list_and_pages()
+static SpoolStore spools_of(const std::string &json, int code = 200)
 {
   SpoolStore st;
-  JsonDocument f, doc;
-  spools_filter(f);
-  TEST_ASSERT_FALSE(deserializeJson(doc, SPOOLS, DeserializationOption::Filter(f)));
-  TEST_ASSERT_TRUE(parse_spools(doc, st));
+  std::pair<std::string, int> answer(json, code);
+  poll_spools(st, list_fetch, &answer);
+  return st;
+}
+
+static void test_spool_list_and_pages()
+{
+  SpoolStore st = spools_of(SPOOLS);
   TEST_ASSERT_EQUAL(SpoolState::Ready, st.state);
   TEST_ASSERT_EQUAL_INT(4, st.count); // the one without an id is left out
   TEST_ASSERT_EQUAL_STRING("Bambu Lab Jade White", st.items[0].name);
@@ -1587,27 +1605,83 @@ static void test_spool_list_and_pages()
   TEST_ASSERT_EQUAL_STRING("Grun", st.items[3].name);
   TEST_ASSERT_EQUAL_HEX32(0x00FF00, st.items[3].rgb);
 
-  char materials[4][SPOOL_MATERIAL];
+  SpoolMaterial materials[4];
   TEST_ASSERT_EQUAL_INT(2, spools_materials(st, materials, 4)); // "PLA" and "pla" are one
-  TEST_ASSERT_EQUAL_STRING("PLA", materials[0]);
-  TEST_ASSERT_EQUAL_STRING("PETG", materials[1]);
+  TEST_ASSERT_EQUAL_STRING("PLA", materials[0].name);
+  TEST_ASSERT_EQUAL_INT(2, materials[0].count);
+  TEST_ASSERT_EQUAL_STRING("PETG", materials[1].name);
 
   Spool page[4];
   int total;
-  TEST_ASSERT_EQUAL_INT(2, spools_page(st, "PLA", 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(2, spools_page(st, "PLA", ANY_COLOUR, 0, page, 4, total));
   TEST_ASSERT_EQUAL_INT(2, total);
   TEST_ASSERT_EQUAL_INT(3, page[1].id);
-  TEST_ASSERT_EQUAL_INT(1, spools_page(st, "", 3, page, 4, total)); // all, from the fourth
+  TEST_ASSERT_EQUAL_INT(1, spools_page(st, "", ANY_COLOUR, 3, page, 4, total)); // all, from the fourth
   TEST_ASSERT_EQUAL_INT(4, total);
-  TEST_ASSERT_EQUAL_INT(4, page[0].id);
-  TEST_ASSERT_EQUAL_INT(0, spools_page(st, "ABS", 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(2, page[0].id); // nothing left on it: last
+  TEST_ASSERT_EQUAL_INT(0, spools_page(st, "ABS", ANY_COLOUR, 0, page, 4, total));
 
-  SpoolStore copy;
-  TEST_ASSERT_TRUE(spools_copy(st, copy));
-  TEST_ASSERT_EQUAL_INT(4, copy.count);
-  TEST_ASSERT_EQUAL_STRING("Grun", copy.items[3].name);
+  // One colour: by its name, or by the colour itself when the name doesn't say.
+  TEST_ASSERT_EQUAL_INT(1, spools_page(st, "PETG", 0, 0, page, 4, total));
+  TEST_ASSERT_EQUAL_STRING("Prusament Galaxy Black", page[0].name);
+  TEST_ASSERT_EQUAL_INT(1, spools_page(st, "", 6, 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(4, page[0].id);
+  int colours[SPOOL_COLOURS];
+  TEST_ASSERT_EQUAL_INT(2, spools_count_colours(st, "PETG", colours));
+  TEST_ASSERT_EQUAL_INT(1, colours[0]);
+  TEST_ASSERT_EQUAL_INT(1, colours[6]);
+  TEST_ASSERT_EQUAL_INT(0, colours[1]);
   free(st.items);
-  free(copy.items);
+}
+
+static void test_spool_colours()
+{
+  const struct {
+    const char *name, *hex, *colour;
+  } cases[] = {{"Black", "0e171bff", "Black"},       {"Jade White", "FFFFFFFF", "White"},  {"Ice Blue", "46C8D4FF", "Blue"},
+               {"Space Grey", "5D5D5DFF", "Grey"},   {"Orange Red", "FF4500FF", "Red"},    {"Lavender Purple", "B392E2FF", "Purple"},
+               {"Skin", "dec281ff", "Brown"},        {"Corals", "FFFF9EFF", "Yellow"},     {"Mint", "98ff98ff", "Green"},
+               {"Marble", "adadadff", "Grey"},       {"Sakura", "f6a6bbff", "Pink"},       {"Tequila Sunrise", "F59752FF", "Orange"},
+               {"Infrared", "000000FF", "Black"},    {"", "2F5BD6", "Blue"},               {nullptr, "#8f482cff", "Brown"}};
+  for (const auto &c : cases) {
+    const int got = spool_colour(c.name, c.hex);
+    TEST_ASSERT_TRUE(got != ANY_COLOUR);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(c.colour, spool_colours[got].name, c.hex);
+  }
+  TEST_ASSERT_EQUAL_INT(ANY_COLOUR, spool_colour("Sand", nullptr));
+  TEST_ASSERT_EQUAL_INT(ANY_COLOUR, spool_colour(nullptr, "nonsense"));
+}
+
+// A farm's inventory: more than fits in memory as one document, and long material names whole.
+static void test_a_large_spool_list_is_read_piece_by_piece()
+{
+  std::string json = " [ ";
+  for (int i = 1; i <= MAX_SPOOLS + 5; i++) {
+    if (i > 1) json += i % 2 ? "," : " ,\n";
+    json += "{\"id\":" + std::to_string(i) + ",\"material\":\"" + (i % 3 ? "PLA Flexible" : "PLA") +
+            "\",\"brand\":\"ELEGOO\",\"color_name\":\"Black\",\"k_profiles\":[{\"a\":[1,2]}],\"note\":\"a ] and a }, in words\"}";
+  }
+  SpoolStore st = spools_of(json + "]");
+  TEST_ASSERT_EQUAL(SpoolState::Ready, st.state);
+  TEST_ASSERT_EQUAL_INT(MAX_SPOOLS, st.count);
+  TEST_ASSERT_EQUAL_INT(MAX_SPOOLS + 5, st.total);
+  SpoolMaterial materials[4];
+  TEST_ASSERT_EQUAL_INT(2, spools_materials(st, materials, 4));
+  TEST_ASSERT_EQUAL_STRING("PLA Flexible", materials[0].name);
+  free(st.items);
+
+  st = spools_of(json); // cut off
+  TEST_ASSERT_EQUAL(SpoolState::Failed, st.state);
+  TEST_ASSERT_EQUAL_INT(0, st.count);
+  free(st.items);
+  st = spools_of("[]");
+  TEST_ASSERT_EQUAL(SpoolState::Ready, st.state);
+  TEST_ASSERT_EQUAL_INT(0, st.total);
+  st = spools_of(R"({"detail": "nope"})");
+  TEST_ASSERT_EQUAL(SpoolState::Failed, st.state);
+  st = spools_of("[]", 403);
+  TEST_ASSERT_EQUAL(SpoolState::Failed, st.state);
+  TEST_ASSERT_EQUAL_INT(403, st.code);
 }
 
 static void test_spool_requests()
@@ -1685,8 +1759,6 @@ static void test_poll_round_reads_filament_when_it_should()
                  "ams": [{"id": 0, "tray": [{"id": 0, "tray_type": "PLA", "tray_color": "FFFFFFFF"}]}]})";
   Poller p;
   p.printerId = 1;
-  SpoolStore st;
-  p.spools = &st;
   Snapshot s;
   now = 1000;
   poll_once(p, s, fake_fetch, &b);
@@ -1697,26 +1769,10 @@ static void test_poll_round_reads_filament_when_it_should()
   poll_once(p, s, fake_fetch, &b);
   TEST_ASSERT_EQUAL_INT(0, count_asked(b, "/inventory/"));
 
-  poller_after_command(p, {Command::LoadSpools, 0, 0}, 0);
-  TEST_ASSERT_EQUAL(SpoolState::Loading, st.state);
-  poll_once(p, s, fake_fetch, &b);
-  TEST_ASSERT_EQUAL_INT(1, count_asked(b, "/inventory/spools"));
-  TEST_ASSERT_EQUAL(SpoolState::Ready, st.state);
-  TEST_ASSERT_EQUAL_INT(4, st.count);
-  b.asked.clear();
-  poll_once(p, s, fake_fetch, &b);
-  TEST_ASSERT_EQUAL_INT(0, count_asked(b, "/inventory/spools")); // once per asking
-
   poller_after_command(p, {Command::AssignSpool, 1, 0}, 200);
   poll_once(p, s, fake_fetch, &b);
   TEST_ASSERT_EQUAL_INT(1, count_asked(b, "/inventory/assignments")); // read again after the change
 
-  b.fail["/inventory/spools"] = 403;
-  poller_after_command(p, {Command::LoadSpools, 0, 0}, 0);
-  poll_once(p, s, fake_fetch, &b);
-  TEST_ASSERT_EQUAL(SpoolState::Failed, st.state);
-  TEST_ASSERT_EQUAL_INT(403, st.code);
-  free(st.items);
   now = 0;
 }
 
@@ -3001,6 +3057,8 @@ int main()
   RUN_TEST(test_status_lists_the_slots);
   RUN_TEST(test_assignments_for_this_printer);
   RUN_TEST(test_spool_list_and_pages);
+  RUN_TEST(test_spool_colours);
+  RUN_TEST(test_a_large_spool_list_is_read_piece_by_piece);
   RUN_TEST(test_spool_requests);
   RUN_TEST(test_poll_round_reads_filament_when_it_should);
   RUN_TEST(test_settings_page_escapes_what_it_is_given);

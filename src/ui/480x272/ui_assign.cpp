@@ -34,7 +34,7 @@ static bool hasPrinter = false, hasSpool = false;
 static int printerId = 0;
 static char printerName[24] = "", printerModel[51] = "";
 static int spoolId = 0;
-static char spoolMaterial[12] = "", spoolBrand[24] = "", spoolName[36] = "", spoolDetail[56] = "";
+static char spoolMaterial[SPOOL_MATERIAL] = "", spoolBrand[24] = "", spoolName[36] = "", spoolDetail[56] = "";
 static uint32_t spoolRgb = 0;
 static int spoolRemain = -1;
 static bool spoolKnown = false;
@@ -113,10 +113,7 @@ static void apply_spool_lookup()
 {
   if (!hasSpool || spoolId <= 0) return;
   Spool sp;
-  int total;
-  SpoolState state;
-  bambuddy_spools("", 0, &sp, 0, total, state);
-  if (state == SpoolState::Ready) {
+  if (bambuddy_spool_state() == SpoolState::Ready) {
     if (bambuddy_spool(spoolId, sp)) {
       spoolKnown = true;
       snprintf(spoolMaterial, sizeof(spoolMaterial), "%s", sp.material);

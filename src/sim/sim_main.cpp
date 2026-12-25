@@ -26,6 +26,7 @@
 #include <chrono>
 #include <cctype>
 #include <sys/stat.h>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -181,14 +182,14 @@ static void make_inventory()
   static const struct {
     const char *material, *brand;
   } kinds[] = {{"PLA", "Bambu Lab"}, {"PLA", "Prusament"}, {"PLA", "eSun"},      {"PETG", "Prusament"},
-               {"PETG", "Bambu Lab"}, {"ABS", "Bambu Lab"}, {"TPU", "Polymaker"}, {"PA6-CF", "Polymaker"}};
+               {"PETG", "Bambu Lab"}, {"ABS", "Bambu Lab"}, {"TPU", "Polymaker"}, {"PA6-CF", "Polymaker"},
+               {"PLA Flexible", "ELEGOO"}, {"PLA Flexible", "SUNLU"}, {"PLA Flexible", "eSun"}, {"PLA Flexible", "Bambu Lab"}};
   static const struct {
     const char *name;
     uint32_t rgb;
   } colours[] = {{"Jade White", 0xF5F5F0}, {"Galaxy Black", 0x101010}, {"Fire Engine Red", 0xC12E1F},
                  {"Azure Blue", 0x2F6FDB}, {"Grass Green", 0x1F8A3B},  {"Signal Yellow with a long name", 0xF2C037}};
-  if (!inventory.items) inventory.items = (Spool *)calloc(MAX_SPOOLS, sizeof(Spool));
-  inventory.count = 0;
+  inventory.count = inventory.total = 0;
   int id = 1;
   for (const auto &k : kinds)
     for (const auto &c : colours) {
@@ -196,30 +197,42 @@ static void make_inventory()
         id++;
         continue;
       }
-      Spool &sp = inventory.items[inventory.count++];
-      sp = Spool();
-      sp.id = id++;
-      snprintf(sp.material, sizeof(sp.material), "%s", k.material);
-      spool_name(sp.name, sizeof(sp.name), k.brand, nullptr, c.name);
-      sp.rgb = c.rgb;
-      sp.remainG = id % 9 == 0 ? -1 : id % 11 == 0 ? 0 : (id * 137) % 1000;
+      JsonDocument o;
+      char rgba[12];
+      snprintf(rgba, sizeof(rgba), "%06XFF", (unsigned)c.rgb);
+      o["id"] = id++;
+      o["material"] = k.material;
+      o["brand"] = k.brand;
+      o["color_name"] = c.name;
+      o["rgba"] = rgba;
+      if (id % 9 != 0) {
+        o["label_weight"] = 1000;
+        o["weight_used"] = id % 11 == 0 ? 1000 : 1000 - (id * 137) % 1000;
+      }
+      spools_add(inventory, o.as<JsonObjectConst>());
     }
-  inventory.total = inventory.count;
 }
 
-int bambuddy_spools(const char *material, int offset, Spool *out, int max, int &total, SpoolState &state)
+int bambuddy_spools(const char *material, int colour, int offset, Spool *out, int max, int &total, SpoolState &state)
 {
   state = inventory.state;
   if (state != SpoolState::Ready) {
     total = 0;
     return 0;
   }
-  return spools_page(inventory, material, offset, out, max, total);
+  return spools_page(inventory, material, colour, offset, out, max, total);
 }
 
-int bambuddy_spool_materials(char out[][SPOOL_MATERIAL], int max)
+SpoolState bambuddy_spool_state() { return inventory.state; }
+
+int bambuddy_spool_materials(SpoolMaterial *out, int max)
 {
   return inventory.state == SpoolState::Ready ? spools_materials(inventory, out, max) : 0;
+}
+
+int bambuddy_spool_colours(const char *material, int out[SPOOL_COLOURS])
+{
+  return spools_count_colours(inventory, material, out);
 }
 
 bool bambuddy_spool(int id, Spool &out)
@@ -371,6 +384,7 @@ static int fetch_mock_job(const char *path, JsonDocument &doc, const JsonDocumen
 }
 
 static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter, void *);
+static int fetch_list(const char *path, const JsonDocument &filter, EachFn each, void *eachCtx, void *);
 
 static void read_job_asked()
 {
@@ -528,7 +542,8 @@ bool bambuddy_send(Command c, int arg, int arg2, CommandTarget, uint32_t request
 static void bambuddy_tick()
 {
   if (inventory.state == SpoolState::Loading && millis() - spoolsAskedAt >= (uint32_t)spoolsReadyAfterMs) {
-    if (spoolsFail) inventory.state = SpoolState::Failed;
+    if (live) poll_spools(inventory, fetch_list, nullptr);
+    else if (spoolsFail) inventory.state = SpoolState::Failed;
     else {
       make_inventory();
       inventory.state = SpoolState::Ready;
@@ -588,23 +603,28 @@ static bool digits(const std::string &s)
   return true;
 }
 
+struct StreamReader {
+  std::istream &in;
+  int read() { return in.get(); }
+};
+
 static size_t receive_body(char *data, size_t size, size_t count, void *ctx)
 {
   auto &body = *static_cast<std::string *>(ctx);
   const size_t bytes = size * count;
-  if (bytes > 512 * 1024 - body.size()) return 0;
+  if (bytes > 2 * 1024 * 1024 - body.size()) return 0;
   body.append(data, bytes);
   return bytes;
 }
 
-static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter, void *)
+static int get(const char *path, std::string &body)
 {
   CURL *curl = curl_easy_init();
   if (!curl) return ERR_NO_MEMORY;
   std::string key = "X-API-Key: " + env("BAMBUDDY_KEY");
   curl_slist *headers = curl_slist_append(nullptr, key.c_str());
   if (!headers) { curl_easy_cleanup(curl); return ERR_NO_MEMORY; }
-  std::string body, url = env("BAMBUDDY_URL") + path;
+  std::string url = env("BAMBUDDY_URL") + path;
   curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
   curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
   curl_easy_setopt(curl, CURLOPT_NOPROXY, "*");
@@ -617,8 +637,23 @@ static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter
   curl_easy_cleanup(curl);
   curl_slist_free_all(headers);
   if (result != CURLE_OK) return result == CURLE_WRITE_ERROR ? ERR_BAD_JSON : -1;
-  if (code == 200 && deserializeJson(doc, body, DeserializationOption::Filter(filter))) return ERR_BAD_JSON;
   return static_cast<int>(code);
+}
+
+static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter, void *)
+{
+  std::string body;
+  const int code = get(path, body);
+  return code == 200 && deserializeJson(doc, body, DeserializationOption::Filter(filter)) ? ERR_BAD_JSON : code;
+}
+
+static int fetch_list(const char *path, const JsonDocument &filter, EachFn each, void *eachCtx, void *)
+{
+  std::string body;
+  const int code = get(path, body);
+  std::istringstream in(body);
+  auto reader = StreamReader{in};
+  return code == 200 && !read_each(reader, filter, each, eachCtx) ? ERR_BAD_JSON : code;
 }
 
 // ---------------------------------------------------------------- screenshots

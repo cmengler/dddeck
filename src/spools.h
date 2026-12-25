@@ -5,41 +5,60 @@
 #include <cstddef>
 #include <cstdint>
 
-static const int SPOOL_MATERIAL = 12;
-static const int MAX_SPOOLS = 150; // more than that are left out, last in Bambuddy's order
+static const int SPOOL_MATERIAL = 20;
+static const int MAX_SPOOLS = 1000; // more than that are left out, last in Bambuddy's order
+
+// The colours a list can be narrowed to. A name such as "Galaxy Black" says which; where it
+// doesn't, the colour itself does.
+struct SpoolColour {
+  const char *name;
+  uint32_t rgb; // to show it by
+};
+static const int SPOOL_COLOURS = 11;
+extern const SpoolColour spool_colours[SPOOL_COLOURS];
+static const int ANY_COLOUR = -1;
+int spool_colour(const char *name, const char *hex); // ANY_COLOUR when neither tells
 
 struct Spool {
   int id = 0;
-  char material[SPOOL_MATERIAL] = ""; // "PETG"
+  char material[SPOOL_MATERIAL] = ""; // "PLA Flexible"
   char name[36] = "";                 // brand and colour: "Bambu Lab Black"
+  int8_t colour = ANY_COLOUR;         // in spool_colours
   uint32_t rgb = 0;
   int remainG = -1;                   // grams left; -1 when Bambuddy doesn't know
 };
 
 enum class SpoolState : uint8_t { None, Loading, Ready, Failed };
 
-// The list. `items` is allocated the first time a list is read, and kept.
+// The list. `items` grows as a list is read, and is kept for the next one.
 struct SpoolStore {
   Spool *items = nullptr;
-  int count = 0;
+  int count = 0, room = 0;
   int total = 0;      // how many Bambuddy has, which can be more than were kept
   SpoolState state = SpoolState::None;
   int code = 0;       // the HTTP code or client error when Failed
 };
 
-void spools_filter(JsonDocument &filter);
-// GET /inventory/spools. False (and nothing changed) when there is no memory for the list.
-bool parse_spools(JsonDocument &doc, SpoolStore &st);
-// Copies `from` into `to`, which gets its own memory.
-bool spools_copy(const SpoolStore &from, SpoolStore &to);
+// GET SPOOLS_PATH gives every spool there is; Bambuddy can't be asked for some of them. So the
+// answer is read one spool at a time: the whole of a large inventory doesn't fit in memory.
+extern const char *const SPOOLS_PATH;
+void spools_filter(JsonDocument &filter); // for one spool
+void spools_add(SpoolStore &st, JsonObjectConst spool);
 
-// Up to `max` spools of `material` (empty: all), starting at the `offset`-th such. Returns how
-// many it gave; `total` is how many of that material there are.
-int spools_page(const SpoolStore &st, const char *material, int offset, Spool *out, int max, int &total);
+// Up to `max` spools of `material` (empty: all) and `colour`, starting at the `offset`-th such.
+// Spools with nothing left come after the others. Returns how many it gave; `total` is how many
+// such spools there are.
+int spools_page(const SpoolStore &st, const char *material, int colour, int offset, Spool *out, int max, int &total);
 // The spool with this id, if the retained list has it.
 bool spools_find(const SpoolStore &st, int id, Spool &out);
-// The different materials in the list, in the order they first come. Returns how many.
-int spools_materials(const SpoolStore &st, char out[][SPOOL_MATERIAL], int max);
+// The different materials in the list, the one with the most spools first. Returns how many.
+struct SpoolMaterial {
+  char name[SPOOL_MATERIAL] = "";
+  int count = 0;
+};
+int spools_materials(const SpoolStore &st, SpoolMaterial *out, int max);
+// How many spools of `material` (empty: all) there are of each colour. Returns how many in all.
+int spools_count_colours(const SpoolStore &st, const char *material, int out[SPOOL_COLOURS]);
 
 // "Bambu Lab Black", from the parts of a spool Bambuddy sends (any may be missing).
 void spool_name(char *out, size_t size, const char *brand, const char *subtype, const char *color);

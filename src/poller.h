@@ -4,6 +4,7 @@
 #pragma once
 #include <ArduinoJson.h>
 #include "bambuddy.h"
+#include "response_json.h"
 
 // GETs `path` (starting with /api/v1), keeping only the fields in `filter`. Returns the HTTP
 // code, or a negative client error; `doc` is valid on 200.
@@ -31,15 +32,17 @@ struct Poller {
   int workedOnId = 0;
   bool assignedStale = true;
   uint32_t assignedPolledAt = 0;
-  // The spool list is read when the filament screen asks for it, not on a timer: it is big.
-  bool spoolsWanted = false;
-  SpoolStore *spools = nullptr; // where it goes; the caller's
 };
 
 // Reads status, then (when Bambuddy answers) the queue, the last print, and, now and then,
-// the maintenance tasks, the plate-clear setting and the spool assignments; and the spool
-// list when it was asked for. Bumps s.seq.
+// the maintenance tasks, the plate-clear setting and the spool assignments. Bumps s.seq.
 void poll_once(Poller &p, Snapshot &s, FetchFn fetch, void *ctx);
+
+// As FetchFn, for a list too long to keep whole: gives `each` one object at a time.
+typedef int (*FetchListFn)(const char *path, const JsonDocument &filter, EachFn each, void *eachCtx, void *ctx);
+
+// Reads the spool list into `st`. It is read when a screen asks for it, not on a timer: it is big.
+void poll_spools(SpoolStore &st, FetchListFn fetch, void *ctx);
 
 // Reads the whole queue into `q` and counts up its seq. One read that fails is forgiven while a
 // list is there to show; `info.code` says so all the same. `serverNow` is the server's clock as

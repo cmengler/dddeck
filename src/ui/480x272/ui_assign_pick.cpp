@@ -144,24 +144,17 @@ static void rail(lv_obj_t *b, int pages)
   lv_obj_center(text(middle, 600, 12, C_PRINT_DIM, line));
 }
 
-// Back at the left, the NFC sign at the right when there is a reader: tags work here too.
 static lv_obj_t *head()
 {
   lv_obj_t *h = part(box, PAD, PAD, INNER_W, HEAD_H);
   make_symbol(btnBack, h, LV_SYMBOL_LEFT, back_fire, 0, 0, 0, 44, HEAD_H);
-  drawnReader = nfc_ready();
-  if (drawnReader) {
-    lv_obj_t *badge = part(h, INNER_W - 40, 0, 40, HEAD_H);
-    paint(badge, C_PRINT_CARD, C_PRINT_LINE, 10);
-    lv_obj_center(ui_icon(badge, &icon_nfc_sm, C_PRINT_TEAL));
-  }
   return h;
 }
 
 static lv_obj_t *titles(const char *title, const char *sub)
 {
   lv_obj_t *h = head();
-  lv_obj_t *names = part(h, 52, 2, INNER_W - 52 - 48, HEAD_H - 2);
+  lv_obj_t *names = part(h, 52, 2, INNER_W - 52 - 96, HEAD_H - 2);
   lv_obj_set_flex_flow(names, LV_FLEX_FLOW_COLUMN);
   text(names, 700, 17, C_TEXT, title, true);
   text(names, 400, 11, C_PRINT_DIM, sub, true);
@@ -260,7 +253,7 @@ static void draw_spools(lv_obj_t *b)
     }
   }
   lv_obj_t *h = why ? titles("Choose spool", nfc_ready() ? "Or scan its tag" : "") : head();
-  const int room = INNER_W - 52 - (drawnReader ? 48 : 0) - KEY_W - 8, w = (room - 8) / 2;
+  const int room = INNER_W - 52 - KEY_W - 8, w = (room - 8) / 2;
   if (!why && number) {
     char line[12];
     snprintf(line, sizeof(line), "#%d", number);
@@ -337,9 +330,8 @@ static void draw_materials(lv_obj_t *b)
            strcasecmp(name, material) == 0, nullptr, material_tap, at);
   }
   if (pages > 1) { // more than a screenful is rare: the arrows only come then
-    const int right = INNER_W - (drawnReader ? 48 : 0);
-    arrow(0, h, LV_SYMBOL_UP, right - 96, 0, 44, HEAD_H, page > 0);
-    arrow(1, h, LV_SYMBOL_DOWN, right - 44, 0, 44, HEAD_H, page + 1 < pages);
+    arrow(0, h, LV_SYMBOL_UP, INNER_W - 96, 0, 44, HEAD_H, page > 0);
+    arrow(1, h, LV_SYMBOL_DOWN, INNER_W - 44, 0, 44, HEAD_H, page + 1 < pages);
   }
 }
 

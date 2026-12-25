@@ -33,7 +33,6 @@ ICONS = {
     "icon_thumb_down_sm": ("thumb_down.svg", 24),
     "icon_print": ("print.svg", 32),
     "icon_nfc": ("nfc.svg", 32),
-    "icon_nfc_sm": ("nfc.svg", 20),
     "icon_queue": ("queue.svg", 32),
     "icon_queue_sm": ("queue.svg", 26),
     "icon_trash": ("trash.svg", 26),

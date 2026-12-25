@@ -23,7 +23,7 @@ static const uint32_t C_DASH = 0x2A3441, C_PLACE = 0x243040, C_PLACE_TEXT = 0x6B
 static const uint32_t C_DONE_BG = 0x102418, C_DONE_LINE = 0x2A6F3E, C_DONE_TEXT = 0x8FE0A8;
 enum { PRINTER, SPOOL };
 
-static lv_obj_t *box, *lblTitle, *lblHint, *lblPage, *badge;
+static lv_obj_t *box, *lblTitle, *lblHint, *lblPage;
 static lv_obj_t *emptyCard[2], *emptyNfc[2], *lblScan[2], *lblTap[2], *caret[2];
 static lv_obj_t *fillBox[2], *fillCircle[2], *fillIcon, *spoolHole, *lblKicker[2], *lblName[2], *lblSub[2];
 static lv_obj_t *slotArea, *lblPlace, *tile[ASSIGN_PAGE];
@@ -174,9 +174,6 @@ static void build()
   lblTitle = text(names, 700, 17, C_TEXT, "Assign spool", true);
   lblHint = text(names, 400, 11, C_PRINT_DIM, "", true);
   lblPage = text(box, 600, 11, C_PRINT_DIM, "");
-  badge = part(box, 480 - PAD - 40, PAD, 40, HEAD_H);
-  paint(badge, C_PRINT_CARD, C_PRINT_LINE, 10);
-  lv_obj_center(ui_icon(badge, &icon_nfc_sm, C_PRINT_TEAL));
 
   const int cardW = (INNER_W - 8) / 2;
   for (int i = 0; i < 2; i++) {
@@ -330,9 +327,8 @@ void assign_draw(const Snapshot &s, const Roster &r)
                                                              : C_PRINT_DIM;
   say(lblHint, v.hint);
   lv_obj_set_style_text_color(lblHint, lv_color_hex(tone), 0);
-  ui_show(badge, drawnReader);
   say(lblPage, v.showPageLabel ? v.pageLabel : "");
-  lv_obj_align(lblPage, LV_ALIGN_TOP_RIGHT, print_px(-PAD - (drawnReader ? 48 : 0)), print_px(PAD + 13));
+  lv_obj_align(lblPage, LV_ALIGN_TOP_RIGHT, print_px(-PAD), print_px(PAD + 13));
 
   draw_card(PRINTER, v.printerFilled);
   draw_card(SPOOL, v.spoolFilled);

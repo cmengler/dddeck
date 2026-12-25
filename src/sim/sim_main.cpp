@@ -1374,7 +1374,7 @@ static int run_shots(const std::string &dir)
   tap(disp, label_target("Blue"));
   if (!save(dir, "assign-pick-filtered")) return 1;
   // By number instead. Back forgets what was typed; the X brings the two filters back.
-  const lv_point_t keypad = {400, 28};
+  const lv_point_t keypad = {448, 28};
   tap(disp, keypad);
   if (!save(dir, "assign-number")) return 1;
   tap(disp, label_target("0")); // no number starts with it

@@ -15,9 +15,13 @@
 #include "response_json.h"
 #include "fw_check.h"
 #include "poller.h"
+#include "print_queue.h"
+#include "job_edit.h"
 #include "setup_page.h"
 #include "touch_cal.h"
 #include "ui/logic/ui_logic.h"
+#include "ui/logic/ui_queue.h"
+#include "ui/logic/ui_jobedit.h"
 
 static uint32_t now = 0;
 uint32_t millis() { return now; }
@@ -2228,6 +2232,487 @@ static void test_printer_list_pages()
   TEST_ASSERT_FALSE(second.down);
 }
 
+// ---------------------------------------------------------------- the whole queue
+
+static const char *WHOLE_QUEUE = R"([
+  {"id": 12, "position": 3, "status": "pending", "target_model": "P1S", "library_file_name": "Phone_stand_v3.gcode.3mf",
+   "print_time_seconds": 2880, "filament_color": "#2F5BD6, #F5C518,#D83A3A"},
+  {"id": 13, "position": 4, "status": "pending", "printer_id": 4, "printer_name": "dundeez04", "sliced_for_model": "P1S",
+   "manual_start": true, "archive_name": "Cable_clip_x12", "print_time_seconds": 3900},
+  {"id": 11, "position": 1, "status": "pending", "target_model": "P1S", "archive_name": "Benchy_x4",
+   "scheduled_time": "2026-12-24T21:30:00Z"},
+  {"id": 10, "position": 9, "status": "printing", "printer_id": 1, "printer_name": "dundeez01", "archive_name": "Dragon"},
+  {"id": 14, "position": 5, "status": "pending", "printer_id": 1, "printer_name": "dundeez01", "archive_name": "Vase"},
+  {"id": 9, "position": 1, "status": "completed", "archive_name": "Old"}
+])";
+static const uint32_t QUEUE_NOW = 1798136280; // 2026-12-24T18:18:00Z
+
+static QueueStore whole_queue(const char *json = WHOLE_QUEUE, uint32_t at = QUEUE_NOW)
+{
+  static QueueStore st; // keeps its memory between tests
+  st.misses = 0;
+  st.info = QueueInfo();
+  read(json, print_queue_filter, [&](JsonDocument &doc) { TEST_ASSERT_TRUE(parse_print_queue(doc, at, st)); });
+  st.info.state = QueueState::Ready;
+  st.info.code = 200;
+  return st;
+}
+
+static void test_whole_queue_is_sorted_and_counted()
+{
+  QueueStore st = whole_queue();
+  const int ids[] = {10, 11, 12, 13, 14};
+  const QueueKind kinds[] = {QueueKind::Printing, QueueKind::Scheduled, QueueKind::Next, QueueKind::Staged, QueueKind::Waiting};
+  TEST_ASSERT_EQUAL_INT(5, st.count);
+  for (int i = 0; i < 5; i++) {
+    TEST_ASSERT_EQUAL_INT(ids[i], st.items[i].id);
+    TEST_ASSERT_EQUAL_INT((int)kinds[i], (int)st.items[i].kind);
+  }
+  TEST_ASSERT_EQUAL_INT(5, st.info.total);
+  TEST_ASSERT_EQUAL_INT(4, st.info.pending);
+  TEST_ASSERT_EQUAL_INT(1, st.info.staged);
+  TEST_ASSERT_EQUAL_INT(1, st.info.scheduled);
+  TEST_ASSERT_EQUAL_INT(3 * 3600 + 12 * 60, st.items[1].startsIn);
+  TEST_ASSERT_EQUAL_STRING("Phone_stand_v3", st.items[2].name);
+  TEST_ASSERT_EQUAL_INT(3, st.items[2].colours);
+  TEST_ASSERT_EQUAL_HEX32(0xF5C518, st.items[2].rgb[1]);
+  TEST_ASSERT_TRUE(st.items[2].anyModel);
+  TEST_ASSERT_FALSE(st.items[3].anyModel);
+
+  // A schedule whose time has come is an ordinary job; without a clock it is still scheduled.
+  st = whole_queue(WHOLE_QUEUE, QUEUE_NOW + 86400);
+  TEST_ASSERT_EQUAL_INT((int)QueueKind::Next, (int)st.items[1].kind);
+  st = whole_queue(WHOLE_QUEUE, 0);
+  TEST_ASSERT_EQUAL_INT(-1, st.items[1].startsIn);
+}
+
+static void test_whole_queue_keeps_the_first_jobs_of_too_many()
+{
+  std::string json = "[";
+  for (int i = 70; i > 0; i--)
+    json += (i < 70 ? "," : "") + std::string("{\"status\":\"pending\",\"id\":") + std::to_string(i) + ",\"position\":" + std::to_string(i) + "}";
+  QueueStore st = whole_queue((json + "]").c_str());
+  TEST_ASSERT_EQUAL_INT(MAX_QUEUE, st.count);
+  TEST_ASSERT_EQUAL_INT(70, st.info.total);
+  for (int i = 0; i < MAX_QUEUE; i++) TEST_ASSERT_EQUAL_INT(i + 1, st.items[i].id);
+  // Places can't be renumbered with some jobs unknown.
+  QueueView v;
+  char body[QUEUE_BODY_SIZE];
+  TEST_ASSERT_TRUE(queue_view(st, 5, v));
+  TEST_ASSERT_EQUAL_INT(0, v.above);
+  TEST_ASSERT_FALSE(queue_move_body(st, 5, -1, body, sizeof(body)));
+}
+
+static void test_queue_times()
+{
+  TEST_ASSERT_EQUAL_UINT32(QUEUE_NOW, parse_iso_time("2026-12-24T18:18:00"));
+  TEST_ASSERT_EQUAL_UINT32(QUEUE_NOW, parse_iso_time("2026-12-24T18:18:00.123456Z"));
+  TEST_ASSERT_EQUAL_UINT32(QUEUE_NOW, parse_http_date("Thu, 24 Dec 2026 18:18:00 GMT"));
+  TEST_ASSERT_EQUAL_UINT32(951782400, parse_iso_time("2000-02-29T00:00:00Z"));
+  for (const char *bad : {"", "soon", "2026-13-01T00:00:00Z"}) TEST_ASSERT_EQUAL_UINT32(0, parse_iso_time(bad));
+  for (const char *bad : {"", "Thu, 24 anF 2026 18:18:00 GMT"}) TEST_ASSERT_EQUAL_UINT32(0, parse_http_date(bad));
+  TEST_ASSERT_EQUAL_UINT32(0, parse_iso_time(nullptr));
+}
+
+static void test_queue_move_renumbers_the_pending_jobs()
+{
+  QueueStore st = whole_queue();
+  char body[QUEUE_BODY_SIZE];
+  TEST_ASSERT_TRUE(queue_move_body(st, 12, 1, body, sizeof(body)));
+  TEST_ASSERT_EQUAL_STRING("{\"items\":[{\"id\":11,\"position\":1},{\"id\":13,\"position\":2},{\"id\":12,\"position\":3},{\"id\":14,\"position\":4}]}", body);
+  TEST_ASSERT_FALSE(queue_move_body(st, 11, -1, body, sizeof(body))); // above it is a print
+  TEST_ASSERT_FALSE(queue_move_body(st, 14, 1, body, sizeof(body)));
+  TEST_ASSERT_FALSE(queue_move_body(st, 10, 1, body, sizeof(body)));
+  TEST_ASSERT_FALSE(queue_move_body(st, 12, 1, body, 40));
+}
+
+static void test_queue_commands_need_the_job_as_shown()
+{
+  QueueStore st = whole_queue();
+  QueueView staged, waiting, printing;
+  TEST_ASSERT_TRUE(queue_view(st, 13, staged));
+  TEST_ASSERT_TRUE(queue_view(st, 12, waiting));
+  TEST_ASSERT_TRUE(queue_view(st, 10, printing));
+  const Job start = {Command::QueueStart, 13, 0}, removal = {Command::QueueRemove, 13, 0}, move = {Command::QueueMove, 13, -1};
+  TEST_ASSERT_EQUAL_INT(13, queue_target(start, staged).item);
+  TEST_ASSERT_EQUAL_INT(0, queue_target({Command::QueueStart, 12, 0}, waiting).item); // starts by itself
+  TEST_ASSERT_EQUAL_INT(0, queue_target({Command::QueueRemove, 10, 0}, printing).item);
+  TEST_ASSERT_EQUAL_INT(0, queue_target({Command::QueueMove, 10, 1}, printing).item);
+  TEST_ASSERT_EQUAL_INT(0, queue_target(start, waiting).item); // another job's screen
+
+  CommandTarget starting = queue_target(start, staged), moving = queue_target(move, staged), removing = queue_target(removal, staged);
+  TEST_ASSERT_EQUAL_INT(0, queue_command_stale(start, st, starting, 0));
+  TEST_ASSERT_EQUAL_INT(ERR_STALE_LATE, queue_command_stale(start, st, starting, COMMAND_MAX_WAIT_MS));
+
+  // Started elsewhere meanwhile: no second start, but it can still be removed.
+  std::string later = WHOLE_QUEUE;
+  later.replace(later.find("\"manual_start\": true"), 20, "\"manual_start\":false");
+  st = whole_queue(later.c_str());
+  TEST_ASSERT_EQUAL_INT(ERR_STALE, queue_command_stale(start, st, starting, 0));
+  TEST_ASSERT_EQUAL_INT(0, queue_command_stale(removal, st, removing, 0));
+  // Another job beside it now: the move is not what the screen showed.
+  later = WHOLE_QUEUE;
+  later.replace(later.find("\"id\": 12"), 8, "\"id\": 77");
+  st = whole_queue(later.c_str());
+  TEST_ASSERT_EQUAL_INT(ERR_STALE, queue_command_stale(move, st, moving, 0));
+  // Gone, or not read.
+  st = whole_queue("[]");
+  TEST_ASSERT_EQUAL_INT(ERR_STALE, queue_command_stale(removal, st, removing, 0));
+  st = whole_queue();
+  st.info.code = -11;
+  TEST_ASSERT_EQUAL_INT(ERR_STALE_UNREAD, queue_command_stale(removal, st, removing, 0));
+}
+
+static void test_queue_requests()
+{
+  Request r;
+  TEST_ASSERT_TRUE(command_request({Command::QueueStart, 13, 0}, 0, r));
+  TEST_ASSERT_EQUAL_STRING("POST", r.method);
+  TEST_ASSERT_EQUAL_STRING("/api/v1/queue/13/start", r.path);
+  TEST_ASSERT_TRUE(command_request({Command::QueueRemove, 13, 0}, 0, r));
+  TEST_ASSERT_EQUAL_STRING("DELETE", r.method);
+  TEST_ASSERT_EQUAL_STRING("/api/v1/queue/13", r.path);
+  TEST_ASSERT_TRUE(command_request({Command::QueueMove, 13, 1}, 0, r));
+  TEST_ASSERT_EQUAL_STRING("POST", r.method);
+  TEST_ASSERT_EQUAL_STRING("/api/v1/queue/reorder", r.path);
+  TEST_ASSERT_FALSE(command_request({Command::QueueRemove, 0, 0}, 1, r));
+}
+
+static void test_queue_read_forgives_a_miss()
+{
+  FakeBambuddy b;
+  b.queue = WHOLE_QUEUE;
+  QueueStore st;
+  poll_queue(st, fake_fetch, &b, QUEUE_NOW);
+  TEST_ASSERT_EQUAL_STRING("/api/v1/queue/?status=pending,printing", b.asked[0].c_str());
+  TEST_ASSERT_EQUAL_INT((int)QueueState::Ready, (int)st.info.state);
+  TEST_ASSERT_EQUAL_INT(5, st.count);
+  b.fail["/queue/"] = -11;
+  poll_queue(st, fake_fetch, &b, QUEUE_NOW);
+  TEST_ASSERT_EQUAL_INT((int)QueueState::Ready, (int)st.info.state);
+  TEST_ASSERT_EQUAL_INT(-11, st.info.code);
+  for (int i = 0; i < 5; i++) poll_queue(st, fake_fetch, &b, QUEUE_NOW);
+  TEST_ASSERT_EQUAL_INT((int)QueueState::Failed, (int)st.info.state);
+  b.fail.clear();
+  poll_queue(st, fake_fetch, &b, QUEUE_NOW);
+  TEST_ASSERT_EQUAL_INT((int)QueueState::Ready, (int)st.info.state);
+  b.fail["/queue/"] = 403; // a refusal is an answer: said at once
+  poll_queue(st, fake_fetch, &b, QUEUE_NOW);
+  TEST_ASSERT_EQUAL_INT((int)QueueState::Failed, (int)st.info.state);
+  TEST_ASSERT_EQUAL_UINT32(9, st.info.seq);
+  free(st.items);
+}
+
+static void test_queue_words()
+{
+  QueueStore st = whole_queue();
+  Roster r;
+  r.count = 1;
+  r.printers[0].id = 1;
+  r.printers[0].progress = 42.7f;
+  r.printers[0].pill = PrinterPill::Printing;
+  const char *pills[] = {"Printing 42%", "In 3h 12m", "Next", "Staged", "Waiting"};
+  const char *notes[] = {"Printing now. Stop it from the printer's own page.", "Scheduled to start in 3h 12m.",
+                         "Waiting for any P1S to be idle.", "Staged jobs wait until you start them.", "Waiting for dundeez01 to be idle."};
+  char text[96];
+  for (int i = 0; i < 5; i++) {
+    queue_pill(text, sizeof(text), st.items[i], r);
+    TEST_ASSERT_EQUAL_STRING(pills[i], text);
+    queue_note(text, sizeof(text), st.items[i]);
+    TEST_ASSERT_EQUAL_STRING(notes[i], text);
+  }
+  r.printers[0].pill = PrinterPill::Idle; // not taken up yet: the progress is the last print's
+  queue_pill(text, sizeof(text), st.items[0], r);
+  TEST_ASSERT_EQUAL_STRING("Printing", text);
+  queue_row_line(text, sizeof(text), st.items[2]);
+  TEST_ASSERT_EQUAL_STRING("Any P1S \xC2\xB7 48m", text);
+  queue_row_line(text, sizeof(text), st.items[4]); // no print time known
+  TEST_ASSERT_EQUAL_STRING("dundeez01", text);
+  queue_where(text, sizeof(text), st.items[3], true);
+  TEST_ASSERT_EQUAL_STRING("dundeez04 \xC2\xB7 P1S", text);
+  queue_counts(text, sizeof(text), st.info);
+  TEST_ASSERT_EQUAL_STRING("5 jobs \xC2\xB7 1 staged \xC2\xB7 1 scheduled", text);
+  queue_hint(text, sizeof(text), st.info);
+  TEST_ASSERT_EQUAL_STRING("4 jobs waiting", text);
+
+  QueueInfo none;
+  none.state = QueueState::Ready;
+  queue_counts(text, sizeof(text), none);
+  TEST_ASSERT_EQUAL_STRING("Nothing waiting", text);
+  queue_hint(text, sizeof(text), none);
+  TEST_ASSERT_EQUAL_STRING("Empty", text);
+  none.state = QueueState::Failed;
+  none.code = 403;
+  queue_problem(text, sizeof(text), none);
+  TEST_ASSERT_EQUAL_STRING("The API key may not read the queue.", text);
+}
+
+// ---------------------------------------------------------------- editing a job
+
+// Answers from a table; an address not in it is a 404.
+typedef std::map<std::string, std::string> Pages;
+static int page_fetch(const char *path, JsonDocument &doc, const JsonDocument &filter, void *ctx)
+{
+  Pages &pages = *(Pages *)ctx;
+  auto it = pages.find(path);
+  if (it == pages.end()) return 404;
+  return deserializeJson(doc, it->second, DeserializationOption::Filter(filter)) ? ERR_BAD_JSON : 200;
+}
+
+static Pages job_pages()
+{
+  return {
+      {"/api/v1/queue/7", R"({"id":7,"status":"pending","printer_id":4,"target_model":null,"sliced_for_model":"P1S","archive_id":55,
+        "library_file_id":9,"plate_id":2,"library_file_name":"Gears.gcode.3mf","ams_mapping":[-1,1,4],"manual_start":true,
+        "estimated_cost":0.744,"require_previous_success":true,"filament_overrides":[
+        {"slot_id":3,"type":"PLA","color":"#FF0000","color_name":"Red","tray_info_idx":"GFA01","force_color_match":true}]})"},
+      {"/api/v1/archives/55/filament-requirements?plate_id=2", R"({"filaments":[
+        {"slot_id":2,"type":"PLA","color":"#101010","used_grams":10.5,"tray_info_idx":"GFA00"},
+        {"slot_id":3,"type":"PLA","color":"#00FF00","used_grams":3,"tray_info_idx":"GFA00"}]})"},
+      {"/api/v1/settings/", R"({"currency":"AUD"})"},
+      {"/api/v1/printers/4/status", R"({"connected":true,"ams":[{"id":0,"tray":[{"id":0,"tray_type":"PLA","tray_color":"FF0000FF","tray_info_idx":"GFA06"},
+        {"id":1,"tray_type":"PLA","tray_color":"000000FF"},{"id":2,"tray_type":"PETG","tray_color":"FF0000FF"},{"id":3,"tray_type":"PLA","tray_color":"FF0000FF","exists":false}]},
+        {"id":1,"tray":[{"id":0,"tray_type":"PLA","tray_color":"FF0000FF","tray_info_idx":"GFA01"}]},{"id":128,"tray":[{"id":0,"tray_type":"PLA","tray_color":"FFFFFFFF"}]}],
+        "vt_tray":[{"id":254,"tray_type":"TPU"}]})"},
+      {"/api/v1/inventory/assignments?printer_id=4", R"([{"printer_id":4,"ams_id":1,"tray_id":0,"spool_id":3,"spool":{"brand":"eSUN","color_name":"Red","label_weight":1000,"weight_used":400}}])"},
+  };
+}
+
+static JobStore read_edit_job(Pages &pages)
+{
+  JobStore st;
+  load_job(st, 7, page_fetch, &pages);
+  return st;
+}
+
+static std::string body_of(const JobDraft &d, const JobDetail &j)
+{
+  static char body[JOB_BODY_SIZE];
+  TEST_ASSERT_TRUE(draft_body(d, j, QUEUE_NOW, body, sizeof(body)));
+  return body;
+}
+
+static void test_job_read_for_editing()
+{
+  Pages pages = job_pages();
+  JobStore st = read_edit_job(pages);
+  TEST_ASSERT_EQUAL_INT((int)QueueState::Ready, (int)st.state);
+  const JobDetail &j = st.job;
+  TEST_ASSERT_EQUAL_STRING("Gears", j.name);
+  TEST_ASSERT_TRUE(j.filamentsKnown);
+  TEST_ASSERT_EQUAL_INT(2, j.filamentCount);
+  TEST_ASSERT_EQUAL_INT(1, j.filaments[0].tray);
+  TEST_ASSERT_EQUAL_UINT32(0xFF0000, j.filaments[1].rgb); // as the job asks, not as sliced
+  TEST_ASSERT_TRUE(j.filaments[1].exact && j.filaments[1].swapped && j.filaments[1].pinned);
+  // Empty slots are left out; the numbering runs across the units.
+  TEST_ASSERT_EQUAL_INT(6, st.trays.count);
+  TEST_ASSERT_EQUAL_INT(4, st.trays.trays[3].id);
+  TEST_ASSERT_EQUAL_INT(600, st.trays.trays[3].remainG);
+  TEST_ASSERT_EQUAL_INT(128, st.trays.trays[4].id);
+  TEST_ASSERT_EQUAL_INT(254, st.trays.trays[5].id);
+  TEST_ASSERT_TRUE(st.trays.connected);
+  // A printer that is off still has the slots Bambuddy last saw.
+  std::string &status = pages["/api/v1/printers/4/status"];
+  status.replace(status.find("true"), 4, "false");
+  JobStore off = read_edit_job(pages);
+  TEST_ASSERT_FALSE(off.trays.connected);
+  TEST_ASSERT_EQUAL_INT(6, off.trays.count);
+  char text[64];
+  job_amount(text, sizeof(text), j);
+  TEST_ASSERT_EQUAL_STRING("2 filaments \xC2\xB7 14 g \xC2\xB7 $0.74", text);
+}
+
+static void test_job_filaments_left_to_bambuddy()
+{
+  Pages pages = job_pages();
+  pages["/api/v1/archives/55/filament-requirements?plate_id=2"] = R"({"filaments":[{"slot_id":1,"type":"PLA","color":"#101010","nozzle_id":1}]})";
+  JobStore st = read_edit_job(pages); // a filament tied to one of two nozzles
+  TEST_ASSERT_FALSE(st.job.filamentsKnown);
+  JobDraft d;
+  draft_begin(d, st.job, QUEUE_NOW);
+  TEST_ASSERT_FALSE(draft_changed(d, st.job));
+  d.printerId = 5;
+  TEST_ASSERT_EQUAL_STRING(R"({"printer_id":5})", body_of(d, st.job).c_str());
+}
+
+static void test_job_unchanged_sends_nothing()
+{
+  Pages pages = job_pages();
+  JobStore st = read_edit_job(pages);
+  JobDraft d;
+  draft_begin(d, st.job, QUEUE_NOW);
+  draft_trays(d, st.job, st.trays);
+  TEST_ASSERT_EQUAL_INT(4, d.tray[1]); // the saved slots
+  TEST_ASSERT_FALSE(draft_changed(d, st.job));
+  TEST_ASSERT_EQUAL_STRING("{}", body_of(d, st.job).c_str());
+}
+
+static void test_job_changed_elsewhere_is_not_overwritten()
+{
+  Pages pages = job_pages();
+  JobStore st = read_edit_job(pages);
+  TEST_ASSERT_EQUAL_INT(200, check_job(7, st.job.identity, page_fetch, &pages));
+  std::string &job = pages["/api/v1/queue/7"];
+  job.replace(job.find("[-1,1,4]"), 8, "[-1,0,4]");
+  TEST_ASSERT_EQUAL_INT(ERR_STALE, check_job(7, st.job.identity, page_fetch, &pages));
+  pages = job_pages();
+  std::string &started = pages["/api/v1/queue/7"];
+  started.replace(started.find("pending"), 7, "printing");
+  TEST_ASSERT_EQUAL_INT(ERR_STALE, check_job(7, st.job.identity, page_fetch, &pages));
+  pages.clear();
+  TEST_ASSERT_EQUAL_INT(ERR_STALE, check_job(7, st.job.identity, page_fetch, &pages));
+}
+
+static void test_job_moves_between_printer_and_model()
+{
+  Pages pages = job_pages();
+  JobStore st = read_edit_job(pages);
+  JobDraft d;
+  draft_begin(d, st.job, QUEUE_NOW);
+  d.any = true;
+  TEST_ASSERT_EQUAL_STRING(R"({"printer_id":null,"target_model":"P1S"})", body_of(d, st.job).c_str());
+
+  // Another printer: its own slots are matched, never the old printer's numbers.
+  d.any = false;
+  d.printerId = 5;
+  st.trays.printerId = 5;
+  draft_trays(d, st.job, st.trays);
+  TEST_ASSERT_EQUAL_STRING(R"({"printer_id":5,"ams_mapping":[-1,1,4]})", body_of(d, st.job).c_str());
+  st.trays.count = 0;
+  draft_trays(d, st.job, st.trays);
+  TEST_ASSERT_EQUAL_STRING(R"({"printer_id":5,"ams_mapping":null})", body_of(d, st.job).c_str());
+
+  st.job.printerId = 0;
+  snprintf(st.job.target, sizeof(st.job.target), "P1S");
+  TEST_ASSERT_EQUAL_STRING(R"({"printer_id":5,"target_model":null,"target_location":null,"ams_mapping":null})", body_of(d, st.job).c_str());
+}
+
+static void test_job_slots_that_fit()
+{
+  Pages pages = job_pages();
+  JobStore st = read_edit_job(pages);
+  const JobFilament &red = st.job.filaments[1];
+  const JobTrays &t = st.trays;
+  TEST_ASSERT_TRUE(tray_fits(red, *tray_by_id(t, 0), false));
+  TEST_ASSERT_FALSE(tray_fits(red, *tray_by_id(t, 0), true)); // the colour, but another product
+  TEST_ASSERT_TRUE(tray_fits(red, *tray_by_id(t, 4), true));
+  TEST_ASSERT_FALSE(tray_fits(red, *tray_by_id(t, 2), false)); // PETG
+  TEST_ASSERT_FALSE(tray_matches(red, *tray_by_id(t, 128)));
+  JobDraft d;
+  draft_begin(d, st.job, QUEUE_NOW);
+  TEST_ASSERT_EQUAL_INT((int)SlotTrouble::None, (int)slot_trouble(d, st.job, t));
+  d.tray[0] = 128;
+  TEST_ASSERT_EQUAL_INT((int)SlotTrouble::Colour, (int)slot_trouble(d, st.job, t));
+  d.tray[0] = 0;
+  d.tray[1] = 0;
+  TEST_ASSERT_EQUAL_INT((int)SlotTrouble::Colour, (int)slot_trouble(d, st.job, t));
+  d.tray[1] = 3; // emptied
+  TEST_ASSERT_EQUAL_INT((int)SlotTrouble::Missing, (int)slot_trouble(d, st.job, t));
+  d.picked = true;
+  draft_trays(d, st.job, t);
+  TEST_ASSERT_EQUAL_INT(0, d.tray[0]);
+  TEST_ASSERT_EQUAL_INT(-1, d.tray[1]);
+}
+
+static void test_job_exact_colour_keeps_the_other_overrides()
+{
+  Pages pages = job_pages();
+  JobStore st = read_edit_job(pages);
+  JobDraft d;
+  draft_begin(d, st.job, QUEUE_NOW);
+  d.exact[0] = true;
+  TEST_ASSERT_EQUAL_STRING(R"({"filament_overrides":[{"slot_id":2,"type":"PLA","color":"#101010","force_color_match":true},)"
+                           R"({"slot_id":3,"type":"PLA","color":"#FF0000","color_name":"Red","tray_info_idx":"GFA01","force_color_match":true}]})",
+                           body_of(d, st.job).c_str());
+  st.job.filaments[1].swapped = false;
+  d.exact[0] = d.exact[1] = false;
+  TEST_ASSERT_EQUAL_STRING(R"({"filament_overrides":null})", body_of(d, st.job).c_str());
+}
+
+static void test_job_when()
+{
+  Pages pages = job_pages();
+  JobStore st = read_edit_job(pages);
+  JobDraft d;
+  draft_begin(d, st.job, QUEUE_NOW);
+  d.when = JobWhen::Top; // staged: it is released, too
+  TEST_ASSERT_TRUE(draft_changed(d, st.job));
+  TEST_ASSERT_EQUAL_STRING(R"({"manual_start":false})", body_of(d, st.job).c_str());
+  d.when = JobWhen::Later;
+  draft_step(d, Stepper::Hours, 1);
+  draft_step(d, Stepper::Minutes, -1);
+  TEST_ASSERT_EQUAL_STRING(R"({"scheduled_time":"2026-12-24T21:13:00Z"})", body_of(d, st.job).c_str());
+  char body[64];
+  TEST_ASSERT_FALSE(draft_body(d, st.job, 0, body, sizeof(body))); // no clock to count from
+  d.hours = d.minutes = 0;
+  TEST_ASSERT_FALSE(job_can_go_on(JobStep::Schedule, d, st.trays));
+
+  // A time already set stays to the second, unless the steppers are used.
+  st.job.startsAt = QUEUE_NOW + 3 * 86400 + 61;
+  draft_begin(d, st.job, QUEUE_NOW);
+  TEST_ASSERT_EQUAL_INT((int)JobWhen::Later, (int)d.when);
+  TEST_ASSERT_EQUAL_INT(3, d.days);
+  TEST_ASSERT_EQUAL_INT(5, d.minutes);
+  TEST_ASSERT_FALSE(draft_changed(d, st.job));
+  d.when = JobWhen::Place;
+  TEST_ASSERT_EQUAL_STRING(R"({"scheduled_time":null})", body_of(d, st.job).c_str());
+}
+
+static void test_job_models_that_can_run_it()
+{
+  JobDetail j;
+  snprintf(j.sliced, sizeof(j.sliced), "P1S");
+  TEST_ASSERT_TRUE(job_model_fits(j, "P1S"));
+  TEST_ASSERT_TRUE(job_model_fits(j, "X1C"));
+  TEST_ASSERT_TRUE(job_model_fits(j, ""));
+  TEST_ASSERT_FALSE(job_model_fits(j, "A1"));
+  TEST_ASSERT_FALSE(job_model_fits(j, "Snapmaker U1"));
+  snprintf(j.sliced, sizeof(j.sliced), "A1");
+  TEST_ASSERT_TRUE(job_model_fits(j, "A1"));
+  TEST_ASSERT_FALSE(job_model_fits(j, "A1 mini"));
+}
+
+static void test_job_steps()
+{
+  JobDraft d;
+  auto walk = [&](std::vector<JobStep> way) {
+    for (size_t i = 0; i + 1 < way.size(); i++) {
+      TEST_ASSERT_EQUAL_INT((int)way[i + 1], (int)job_next(way[i], d));
+      TEST_ASSERT_EQUAL_INT((int)way[i], (int)job_prev(way[i + 1], d));
+    }
+  };
+  walk({JobStep::Target, JobStep::Printer, JobStep::Filament, JobStep::When, JobStep::Review});
+  d.any = true;
+  d.when = JobWhen::Later;
+  walk({JobStep::Target, JobStep::Filament, JobStep::When, JobStep::Schedule, JobStep::Review});
+  d.any = false;
+  JobTrays t;
+  TEST_ASSERT_FALSE(job_can_go_on(JobStep::Printer, d, t));
+  d.printerId = 4;
+  TEST_ASSERT_FALSE(job_can_go_on(JobStep::Filament, d, t));
+  t.printerId = 4;
+  t.state = QueueState::Failed;
+  TEST_ASSERT_TRUE(job_can_go_on(JobStep::Filament, d, t));
+}
+
+static void test_job_to_the_top()
+{
+  QueueStore st = whole_queue();
+  char body[QUEUE_BODY_SIZE];
+  TEST_ASSERT_TRUE(queue_top_body(st, 13, body, sizeof(body)));
+  TEST_ASSERT_EQUAL_STRING("{\"items\":[{\"id\":13,\"position\":1},{\"id\":11,\"position\":2},{\"id\":12,\"position\":3},{\"id\":14,\"position\":4}]}", body);
+  TEST_ASSERT_FALSE(queue_top_body(st, 10, body, sizeof(body))); // printing
+  char at[24];
+  for (const char *text : {"2026-12-24T18:18:00Z", "2028-02-29T23:59:59Z", "2027-01-01T00:00:00Z"}) {
+    format_iso_time(at, sizeof(at), parse_iso_time(text));
+    TEST_ASSERT_EQUAL_STRING(text, at);
+  }
+  Request r;
+  TEST_ASSERT_TRUE(command_request({Command::QueueEdit, 7, 0}, 0, r));
+  TEST_ASSERT_EQUAL_STRING("PATCH", r.method);
+  TEST_ASSERT_EQUAL_STRING("/api/v1/queue/7", r.path);
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -2316,5 +2801,24 @@ int main()
   RUN_TEST(test_roster_keeps_what_it_had_when_the_list_fails);
   RUN_TEST(test_roster_keeps_the_model);
   RUN_TEST(test_printer_list_pages);
+  RUN_TEST(test_whole_queue_is_sorted_and_counted);
+  RUN_TEST(test_whole_queue_keeps_the_first_jobs_of_too_many);
+  RUN_TEST(test_queue_times);
+  RUN_TEST(test_queue_move_renumbers_the_pending_jobs);
+  RUN_TEST(test_queue_commands_need_the_job_as_shown);
+  RUN_TEST(test_queue_requests);
+  RUN_TEST(test_queue_read_forgives_a_miss);
+  RUN_TEST(test_queue_words);
+  RUN_TEST(test_job_read_for_editing);
+  RUN_TEST(test_job_filaments_left_to_bambuddy);
+  RUN_TEST(test_job_unchanged_sends_nothing);
+  RUN_TEST(test_job_changed_elsewhere_is_not_overwritten);
+  RUN_TEST(test_job_moves_between_printer_and_model);
+  RUN_TEST(test_job_slots_that_fit);
+  RUN_TEST(test_job_exact_colour_keeps_the_other_overrides);
+  RUN_TEST(test_job_when);
+  RUN_TEST(test_job_models_that_can_run_it);
+  RUN_TEST(test_job_steps);
+  RUN_TEST(test_job_to_the_top);
   return UNITY_END();
 }

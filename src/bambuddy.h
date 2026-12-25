@@ -162,7 +162,19 @@ enum class Command : uint8_t {
   AssignSpool,   // arg: the spool's id, arg2: slot_code() of where it goes
   UnassignSpool, // arg2: slot_code() of the slot to empty
   LoadSpools,    // not sent anywhere: asks the background task to read the spool list again
+  // The Queue screen's, for any printer's job. arg: the queue item.
+  QueueStart,    // releases a staged job
+  QueueRemove,
+  QueueMove,     // arg2: -1 one place up, 1 one place down
+  QueueEdit,     // saves what bambuddy_job_changes was given
+  // Not sent anywhere, as LoadSpools: reads for the edit screens (job_edit.h).
+  LoadJob,       // arg: the queue item
+  LoadTrays,     // arg: the printer whose slots the job could use
 };
+inline bool is_queue_command(Command c)
+{
+  return c == Command::QueueStart || c == Command::QueueRemove || c == Command::QueueMove || c == Command::QueueEdit;
+}
 
 // A command and the ids it acts on, as the screen showed them when it was pressed.
 struct Job {
@@ -180,13 +192,71 @@ struct CommandTarget {
   }
 };
 
+// ---- the whole queue, for the Queue screen (print_queue.h)
+
+static const int MAX_QUEUE = 60; // jobs kept; more are only counted
+static const int QUEUE_COLOURS = 4;
+
+enum class QueueKind : uint8_t { Printing, Next, Waiting, Staged, Scheduled };
+enum class QueueState : uint8_t { None, Ready, Failed };
+
+struct QueueItem {
+  int id = 0;
+  int printerId = 0;     // 0: not tied to one printer
+  int position = 0;
+  int seconds = 0;       // print time; 0 when Bambuddy doesn't know
+  int startsIn = 0;      // Scheduled: seconds until then; -1 when the time can't be told
+  QueueKind kind = QueueKind::Waiting;
+  bool anyModel = false; // any printer of `model`
+  bool filamentShort = false;
+  uint8_t colours = 0;
+  uint32_t rgb[QUEUE_COLOURS] = {};
+  char name[64] = "";
+  char printer[24] = "";
+  char model[24] = "";   // what it was sliced for
+  char why[64] = "";     // Bambuddy's reason it hasn't started, when it gives one
+};
+
+struct QueueInfo {
+  QueueState state = QueueState::None;
+  int code = 0;     // of the last read: an HTTP code or a client error
+  uint32_t seq = 0; // goes up on every read
+  int total = 0;    // printing and pending, also those not kept
+  int pending = 0, staged = 0, scheduled = 0;
+};
+
+struct QueueStore {
+  QueueItem *items = nullptr; // allocated by the first read, and kept
+  int count = 0;
+  int misses = 0;             // reads in a row that failed
+  QueueInfo info;
+};
+
+// One job with its surroundings, for its own screen.
+struct QueueView {
+  QueueItem item;
+  int index = 0;            // in the list, from 0
+  int above = 0, below = 0; // the jobs it can trade places with; 0 for none
+  bool whole = true;        // every job is in the list, so places can be changed
+};
+
 bool bambuddy_begin(); // starts the background task; call once, after WiFi is set up
 // Queues a command and returns at once. False when the queue is full.
 bool bambuddy_send(Command c, int arg = 0, int arg2 = 0, CommandTarget target = {}, uint32_t request = 0);
 void bambuddy_snapshot(Snapshot &out);
 void bambuddy_roster(Roster &out);
-// The list is on screen: poll every printer's short status, and not the open printer's queue.
-void bambuddy_watch_fleet();
+// Home, the printer list or the Queue screen: poll every printer's short status, and not the open
+// printer. `queue`: the whole queue too.
+void bambuddy_watch_fleet(bool queue);
+void bambuddy_queue_info(QueueInfo &out);
+int bambuddy_queue(int offset, QueueItem *out, int max); // returns how many it gave
+bool bambuddy_queue_job(int id, QueueView &out);         // false when it has left the queue
+// The job being edited, as last read; `id` in it says which was asked for. `seq` alone is cheap.
+struct JobStore;
+struct JobDraft;
+uint32_t bambuddy_job_seq();
+void bambuddy_job(JobStore &out);
+void bambuddy_job_changes(const JobDraft &draft, uint32_t identity); // then send Command::QueueEdit
 // Manage this printer. The task drops the previous printer's snapshot before it polls.
 void bambuddy_select(int printerId);
 

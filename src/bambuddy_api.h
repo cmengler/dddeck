@@ -24,12 +24,14 @@ struct Request {
 };
 
 // Builds the request for a command. False when there is nothing to send (no id to act on).
+// The body of a QueueMove is too big for `body`: queue_move_body (print_queue.h) writes it.
 bool command_request(const Job &job, int printerId, Request &out);
 
 // The notice after a command: what happened, in a few words that fit the screen. True when
 // it worked.
 struct CommandReply {
   bool configurationPending = false, noQueueChanges = false;
+  bool notMoved = false; // a job's changes were saved, but it kept its place
   char conflict[24] = "";
 };
 bool command_result(const Job &job, int code, char *out, size_t size, const CommandReply &reply = {});

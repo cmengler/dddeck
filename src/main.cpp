@@ -143,7 +143,9 @@ void panel_select_printer(int printerId)
   bambuddy_select(printerId);
 }
 
-void panel_show_printers() { bambuddy_watch_fleet(); }
+void panel_show_printers() { bambuddy_watch_fleet(false); }
+
+void panel_show_queue() { bambuddy_watch_fleet(true); }
 
 static void start_ota()
 {

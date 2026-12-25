@@ -29,7 +29,8 @@ const lv_font_t *sora_font(int weight, int mockPx)
     static const int s[] = {10, 11, 12, 13, 14, 15, 16, 17};
     return pick(want, f, s, 8);
   }
-  static const lv_font_t *f[] = {&sora_700_13, &sora_700_14, &sora_700_17, &sora_700_22, &sora_700_28, &sora_700_34};
-  static const int s[] = {13, 14, 17, 22, 28, 34};
-  return pick(want, f, s, 6);
+  static const lv_font_t *f[] = {&sora_700_11, &sora_700_12, &sora_700_13, &sora_700_14, &sora_700_17,
+                                &sora_700_22, &sora_700_24, &sora_700_28, &sora_700_34};
+  static const int s[] = {11, 12, 13, 14, 17, 22, 24, 28, 34};
+  return pick(want, f, s, 9);
 }

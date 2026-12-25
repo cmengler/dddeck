@@ -7,6 +7,16 @@
 bool command_request(const Job &job, int printerId, Request &out)
 {
   out = Request();
+  if (is_queue_command(job.cmd)) { // about a job, whichever printer it is for
+    if (job.arg <= 0) return false;
+    if (job.cmd == Command::QueueStart) snprintf(out.path, sizeof(out.path), "/api/v1/queue/%d/start", job.arg);
+    else if (job.cmd == Command::QueueMove) snprintf(out.path, sizeof(out.path), "/api/v1/queue/reorder");
+    else {
+      out.method = job.cmd == Command::QueueEdit ? "PATCH" : "DELETE";
+      snprintf(out.path, sizeof(out.path), "/api/v1/queue/%d", job.arg);
+    }
+    return true;
+  }
   if (printerId <= 0) return false;
   const int p = printerId;
   switch (job.cmd) {
@@ -49,6 +59,12 @@ bool command_request(const Job &job, int printerId, Request &out)
              slot_tray(job.arg2));
     break;
   case Command::LoadSpools: // for the background task, not for Bambuddy
+  case Command::QueueStart: // above
+  case Command::QueueRemove:
+  case Command::QueueMove:
+  case Command::QueueEdit:
+  case Command::LoadJob: // as LoadSpools
+  case Command::LoadTrays:
     return false;
   }
   return true;
@@ -59,7 +75,11 @@ static const char *needed_permission(const Job &job)
 {
   switch (job.cmd) {
   case Command::ResumeQueue:
-  case Command::StartNext:     return "Manage Queue";
+  case Command::StartNext:
+  case Command::QueueStart:
+  case Command::QueueRemove:
+  case Command::QueueMove:
+  case Command::QueueEdit:     return "Manage Queue";
   case Command::VerdictGood:
   case Command::VerdictReject: return "Manage Archives";
   case Command::PerformTask:   return "Manage Maintenance";
@@ -84,7 +104,13 @@ static const char *done_label(const Job &job)
   case Command::PerformTask:   return "Marked done";
   case Command::AssignSpool:   return "Spool assigned";
   case Command::UnassignSpool: return "Spool removed";
-  case Command::LoadSpools:    return "";
+  case Command::LoadSpools:
+  case Command::LoadJob:
+  case Command::LoadTrays:     return "";
+  case Command::QueueEdit:     return "Changes saved";
+  case Command::QueueStart:    return "Start requested";
+  case Command::QueueRemove:   return "Removed from the queue";
+  case Command::QueueMove:     return "Queue reordered";
   }
   return "Done";
 }
@@ -94,6 +120,7 @@ bool command_result(const Job &job, int code, char *out, size_t size, const Comm
   if (code >= 200 && code < 300) {
     const char *message = done_label(job);
     if (job.cmd == Command::AssignSpool && reply.configurationPending) message = "Assigned; tray setup pending";
+    if (job.cmd == Command::QueueEdit && reply.notMoved) message = "Saved, but not moved to the top";
     if (job.cmd == Command::ResumeQueue && reply.noQueueChanges) message = "No held jobs to restore";
     snprintf(out, size, "%s", message);
     return true;
@@ -102,15 +129,19 @@ bool command_result(const Job &job, int code, char *out, size_t size, const Comm
   else if (code == 401) snprintf(out, size, "Bambuddy refused the API key");
   else if (code == 403) snprintf(out, size, "Access denied (%s)", needed_permission(job));
   else if (code == 404) snprintf(out, size, "Bambuddy no longer has it");
-  else if (code == 409 && job.cmd == Command::StartNext) {
+  else if (code == 409 && (job.cmd == Command::StartNext || job.cmd == Command::QueueStart)) {
     const char *why = !strcmp(reply.conflict, "unmatched_filament") ? "No matching filament loaded" :
                       !strcmp(reply.conflict, "insufficient_filament") ? "Not enough filament loaded" : "Start refused; check Bambuddy";
     snprintf(out, size, "%s", why);
   }
+  else if (code == 400 && job.cmd == Command::QueueEdit) snprintf(out, size, "Bambuddy refused the change");
+  else if ((code == 400 || code == 409) && is_queue_command(job.cmd)) snprintf(out, size, "The job has already started");
   else if (code == 400 || code == 409) snprintf(out, size, "The printer isn't ready for that");
   else if (code >= 500) snprintf(out, size, "Bambuddy had an error (%d)", code);
   else if (code == ERR_STALE && (job.cmd == Command::AssignSpool || job.cmd == Command::UnassignSpool))
     snprintf(out, size, "Slot changed. Check and retry.");
+  else if (code == ERR_STALE && job.cmd == Command::QueueEdit) snprintf(out, size, "Job changed. Open Edit again.");
+  else if (code == ERR_STALE && is_queue_command(job.cmd)) snprintf(out, size, "Queue changed. Check and retry.");
   else if (code == ERR_STALE) snprintf(out, size, "Status changed. Check and retry.");
   else if (code == ERR_STALE_UNREAD) snprintf(out, size, "Couldn't recheck Bambuddy. Retry.");
   else if (code == ERR_STALE_LATE) snprintf(out, size, "Waited too long. Try again.");

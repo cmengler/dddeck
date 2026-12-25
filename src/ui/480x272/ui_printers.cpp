@@ -78,7 +78,7 @@ static void home_fire(UiButton &)
   ui_cancel_pending();
   printers_close();
   home_open();
-  panel_show_printers();
+  panel_show_queue(); // Home counts the jobs too
 }
 
 static void page_fire(UiButton &b)

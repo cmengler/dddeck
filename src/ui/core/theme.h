@@ -17,6 +17,7 @@ static const uint32_t C_PRINT_ERR_BG = 0x2A1311, C_PRINT_ERR_TITLE = 0xFFB4AB;
 static const uint32_t C_PRINT_LOST_BG = 0x3A2606, C_PRINT_QUEUE = 0x1A2230;
 static const uint32_t C_PRINT_QUIET = 0x2A3441, C_PRINT_QUIET_TEXT = 0xD3DCE8;
 static const uint32_t C_PRINT_BTN_TEXT = 0x8FB4F0;
+static const uint32_t C_PRINT_OFF = 0x6B7A8D; // the words on a button that can't be pressed now
 static const uint32_t C_BLUE = 0x1A62C2, C_AMBER = 0x9C5700, C_GREEN = 0x2A722E, C_RED = 0xC62828, C_GREY = 0x455A64;
 static const uint32_t C_OK_TEXT = 0x81C784, C_BAD_TEXT = 0xFF8A80, C_WARN_TEXT = 0xFFB74D;
 static const uint32_t C_CHIP = 0x263238, C_ROW = 0x1B2228, C_LIT = 0xF2C037, C_BAR = 0x2196F3;

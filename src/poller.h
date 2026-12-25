@@ -41,6 +41,11 @@ struct Poller {
 // list when it was asked for. Bumps s.seq.
 void poll_once(Poller &p, Snapshot &s, FetchFn fetch, void *ctx);
 
+// Reads the whole queue into `q` and counts up its seq. One read that fails is forgiven while a
+// list is there to show; `info.code` says so all the same. `serverNow` is the server's clock as
+// `fetch` last saw it.
+void poll_queue(QueueStore &q, FetchFn fetch, void *ctx, const uint32_t &serverNow);
+
 // How often the open printer's screen re-reads the printer list, to notice a second printer.
 static const uint32_t ROSTER_NAMES_MS = 60000;
 

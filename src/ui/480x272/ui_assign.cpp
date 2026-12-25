@@ -25,7 +25,7 @@ enum { PRINTER, SPOOL };
 
 static lv_obj_t *box, *lblTitle, *lblHint, *lblPage;
 static lv_obj_t *emptyCard[2], *emptyNfc[2], *lblScan[2], *lblTap[2], *caret[2];
-static lv_obj_t *fillBox[2], *fillCircle[2], *fillIcon, *spoolHole, *lblKicker[2], *lblName[2], *lblSub[2];
+static lv_obj_t *fillBox[2], *fillMark[2], *spoolHole, *lblKicker[2], *lblName[2], *lblSub[2];
 static lv_obj_t *slotArea, *lblPlace, *tile[ASSIGN_PAGE];
 static lv_obj_t *lblSlot[ASSIGN_PAGE], *swatch[ASSIGN_PAGE], *lblType[ASSIGN_PAGE], *lblColor[ASSIGN_PAGE];
 static lv_obj_t *assignBtn, *assignLbl;
@@ -188,7 +188,7 @@ static void build()
     fillBox[i] = part(c, 0, 0, cardW - 4, CARDS - 4);
     lv_obj_set_style_pad_hor(fillBox[i], print_px(10), 0);
     in_a_row(fillBox[i], 10);
-    fillCircle[i] = part(fillBox[i], 0, 0, 40, 40);
+    fillMark[i] = part(fillBox[i], 0, 0, 40, 40);
     lv_obj_t *lines = column(fillBox[i], 1);
     lblKicker[i] = text(lines, 600, 10, C_PRINT_TEAL, "", true);
     lblName[i] = text(lines, 700, 17, C_TEXT, "", true);
@@ -197,11 +197,9 @@ static void build()
     lv_obj_set_width(caret[i], LV_SIZE_CONTENT);
     lv_label_set_text(caret[i], LV_SYMBOL_DOWN);
   }
-  paint(fillCircle[PRINTER], C_PRINT_BG, C_PRINT_TRACK, 20);
-  fillIcon = ui_icon(fillCircle[PRINTER], &icon_print, C_PRINT_QUIET_TEXT);
-  lv_obj_center(fillIcon);
-  paint(fillCircle[SPOOL], C_PRINT_CARD, C_CARET_OFF, 20);
-  spoolHole = part(fillCircle[SPOOL], 0, 0, 14, 14);
+  lv_obj_center(ui_icon(fillMark[PRINTER], &icon_print, C_PRINT_QUIET_TEXT));
+  paint(fillMark[SPOOL], C_PRINT_CARD, C_CARET_OFF, 20);
+  spoolHole = part(fillMark[SPOOL], 0, 0, 14, 14);
   paint(spoolHole, C_PRINT_CARD, C_PRINT_CARD, 7);
   lv_obj_center(spoolHole);
 
@@ -347,7 +345,7 @@ void assign_draw(const Snapshot &s, const Roster &r)
     say(lblKicker[SPOOL], line);
     say(lblName[SPOOL], spool.material);
     say(lblSub[SPOOL], spool.name);
-    lv_obj_set_style_bg_color(fillCircle[SPOOL], lv_color_hex(spool.rgb), 0);
+    lv_obj_set_style_bg_color(fillMark[SPOOL], lv_color_hex(spool.rgb), 0);
   }
 
   ui_show(slotArea, !v.showSlots);

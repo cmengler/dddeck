@@ -5,9 +5,10 @@ DDDeck is a 480×272 touch panel for a Bambu Lab printer. It connects to your
 the queue, and a few actions you want while standing at the machine.
 
 The firmware currently builds for the Guition JC4827W543 (ESP32-S3, 4.3″ 480×272). Capacitive
-(`jc4827w543c`) and resistive (`jc4827w543r`) boards share the display.
+(`jc4827w543c`) and resistive (`jc4827w543r`) boards share the display. The resistive board
+also has a PN532 NFC reader, used on the Assign screen.
 
-The screens start on Home: Bambuddy link, fleet counts, Printers and Queue. Shared behaviour
+The screens start on Home: Bambuddy link, fleet counts, Printers, Assign and Queue. Shared behaviour
 lives in `src/ui/logic/` and `src/ui/core/`. Pixel layout for this screen lives in
 `src/ui/480x272/`. Board pins and drivers are in [boards/README.md](boards/README.md).
 
@@ -37,7 +38,8 @@ pio run -e sim -t exec
 ```
 
 The window starts on Home. Left and right arrows change sample printer states. Click or hold
-with the mouse. **Q** quits.
+with the mouse. **Q** quits. **Assign** opens the spool screen. Tapping an empty **Scan printer**
+or **Scan spool** card injects a sample tag.
 
 To view a real Bambuddy, set `BAMBUDDY_URL` and `BAMBUDDY_KEY`, then:
 

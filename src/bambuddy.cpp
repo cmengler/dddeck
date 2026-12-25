@@ -459,6 +459,15 @@ bool bambuddy_queue_job(int id, QueueView &out)
   return found;
 }
 
+bool bambuddy_spool(int id, Spool &out)
+{
+  if (!lock) return false;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  bool found = sharedSpools.state == SpoolState::Ready && spools_find(sharedSpools, id, out);
+  xSemaphoreGive(lock);
+  return found;
+}
+
 uint32_t bambuddy_job_seq()
 {
   if (!lock) return 0;

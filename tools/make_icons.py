@@ -6,7 +6,7 @@ it reads <path> and <rect> elements, flattens their curves and fills or strokes 
 Handles the path commands these icons use (M L H V C S A Z, either case); not a general SVG reader.
 
 Most icons are Google's Material Icons, Apache License 2.0 (see tools/icons/LICENSE.txt).
-print.svg and nfc.svg are the outline icons from the 480 home mockup.
+print.svg is the outline icon from the 480 home mockup.
 
 Run from anywhere:  python3 tools/make_icons.py
 """
@@ -31,7 +31,6 @@ ICONS = {
     "icon_thumb_up_sm": ("thumb_up.svg", 24),
     "icon_thumb_down_sm": ("thumb_down.svg", 24),
     "icon_print": ("print.svg", 32),
-    "icon_nfc": ("nfc.svg", 32),
     "icon_wrench": ("build.svg", 18),
     "icon_spool": ("spool.svg", 22),
 }
@@ -292,7 +291,7 @@ def main():
         "// Icons: Google Material Icons (thumb_up, thumb_down, build, warning, power, wifi_off,\n"
         "// tune, pan_tool, play_arrow, pause), Apache License 2.0, see tools/icons/LICENSE.txt.\n"
         "// Modified: the SVG paths are rasterised into 8-bit alpha masks.\n"
-        "// spool: drawn for this project. print and nfc: outline icons from the 480 home mockup.\n"
+        "// spool: drawn for this project. print: outline icon from the 480 home mockup.\n"
         '#include "icons.h"\n'
     ]
     for name, (file, size) in ICONS.items():

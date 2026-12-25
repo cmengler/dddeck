@@ -1,7 +1,7 @@
 # Boards
 
 The firmware builds for the Guition JC4827W543. Capacitive (`jc4827w543c`, GT911) and
-resistive (`jc4827w543r`, XPT2046 + PN532 NFC) boards share the 4.3" 480x272 NV3041A
+resistive (`jc4827w543r`, XPT2046) boards share the 4.3" 480x272 NV3041A
 display. `jc4827w543r_cycle` is a debug build that walks the status screens on tap.
 
 | File | Board | Screen | Touch | Builds |
@@ -42,4 +42,3 @@ Look at the UI in the simulator before flashing: `pio run -e sim -t exec`.
 | `TFT_*` | yes | NV3041A QSPI pins |
 | `TOUCH_*` | yes | Touch pins, and for GT911 the grid orientation |
 | `BACKLIGHT_PIN` | yes | PWM backlight |
-| `NFC_PN532`, `NFC_SDA`, `NFC_SCL` | resistive | PN532 reader |

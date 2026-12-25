@@ -13,14 +13,13 @@ static const int GAP = 8;
 static const int CARD_TOP = 54;
 static const int CARD_H = 210;
 static const int CIRCLE = 72;
+static const int CARDS = 1; // side by side, sharing the width
 static const uint32_t C_PRINT_TILE = 0x0F1D33;
-static const uint32_t C_ASSIGN_TILE = 0x0E2523;
 static const uint32_t C_PRINT_RING = 0x2F8CFF;
 
 static lv_obj_t *box, *lblTitle, *lblFleet, *dot, *lblLink;
-static lv_obj_t *card[2], *circle[2], *lblName[2], *lblHint[2];
+static lv_obj_t *card[CARDS], *circle[CARDS], *lblName[CARDS], *lblHint[CARDS];
 static bool showing = false;
-static bool assignWanted = false;
 static char lastFleet[40] = "";
 static char lastLink[20] = "";
 static uint32_t lastLinkColor = 0;
@@ -33,18 +32,13 @@ static void set_text(lv_obj_t *lbl, char *cache, size_t n, const char *text)
   lv_label_set_text(lbl, text);
 }
 
-static void card_fire(lv_event_t *e)
+static void card_fire(lv_event_t *)
 {
   if (ui_touch_wakes()) return;
-  int which = (int)(intptr_t)lv_event_get_user_data(e);
   ui_touched();
-  if (which == 0) {
-    showing = false;
-    printers_open();
-    panel_show_printers();
-  } else {
-    assignWanted = true;
-  }
+  showing = false;
+  printers_open();
+  panel_show_printers();
   ui_redraw_soon();
 }
 
@@ -88,19 +82,19 @@ static void build()
   lv_obj_set_style_bg_color(dot, lv_color_hex(C_PRINT_OK), 0);
 
   const int inner = 480 - 2 * PAD;
-  const int cardW = (inner - GAP) / 2;
-  const char *names[2] = {"Printers", "Assign"};
-  const char *hints[2] = {"Status and controls", "Scan a spool to a slot"};
-  const uint32_t tile[2] = {C_PRINT_TILE, C_ASSIGN_TILE};
-  const uint32_t ring[2] = {C_PRINT_RING, C_PRINT_TEAL};
+  const int cardW = (inner - (CARDS - 1) * GAP) / CARDS;
+  const char *names[CARDS] = {"Printers"};
+  const char *hints[CARDS] = {"Status and controls"};
+  const uint32_t tile[CARDS] = {C_PRINT_TILE};
+  const uint32_t ring[CARDS] = {C_PRINT_RING};
 
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < CARDS; i++) {
     card[i] = ui_plain(box);
     lv_obj_set_pos(card[i], print_px(PAD + i * (cardW + GAP)), print_px(CARD_TOP));
     lv_obj_set_size(card[i], print_px(cardW), print_px(CARD_H));
     paint_card(card[i]);
     lv_obj_add_flag(card[i], LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(card[i], card_fire, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    lv_obj_add_event_cb(card[i], card_fire, LV_EVENT_CLICKED, nullptr);
 
     circle[i] = ui_plain(card[i]);
     lv_obj_set_size(circle[i], print_px(CIRCLE), print_px(CIRCLE));
@@ -111,7 +105,7 @@ static void build()
     lv_obj_set_style_border_width(circle[i], print_px(2), 0);
     lv_obj_set_style_border_color(circle[i], lv_color_hex(ring[i]), 0);
 
-    lv_obj_center(ui_icon(circle[i], i == 0 ? &icon_print : &icon_nfc, ring[i]));
+    lv_obj_center(ui_icon(circle[i], &icon_print, ring[i]));
 
     lblName[i] = lv_label_create(card[i]);
     lv_obj_set_style_text_font(lblName[i], sora_font(700, 22), 0);
@@ -130,7 +124,6 @@ static void build()
 void home_open()
 {
   showing = true;
-  assignWanted = false;
   ui_redraw_soon();
 }
 
@@ -141,13 +134,6 @@ void home_close()
 }
 
 bool home_showing() { return showing; }
-
-bool home_assign_wanted()
-{
-  bool wanted = assignWanted;
-  assignWanted = false;
-  return wanted;
-}
 
 void home_draw(const Roster &r)
 {

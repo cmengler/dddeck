@@ -2,6 +2,7 @@
 #include "bambuddy_api.h"
 #include "poller.h"
 #include "print_queue.h"
+#include "job_edit.h"
 #include "settings.h"
 #include "http_json.h"
 #include "ui/logic/ui_logic.h"
@@ -30,6 +31,13 @@ static SpoolStore taskSpools, sharedSpools;
 // The whole queue, the same way.
 static QueueStore taskQueue, sharedQueue;
 static uint32_t serverNow = 0; // the clock on Bambuddy's last answer; the panel has none of its own
+
+// The job on the edit screens, the same way, and what is to be saved of it.
+static JobStore taskJob, sharedJob;
+static struct {
+  JobDraft draft;
+  uint32_t identity = 0;
+} changes;
 
 static void publish_queue()
 {
@@ -151,11 +159,46 @@ static void process_command(const QueuedCommand &command)
   vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
 }
 
+// Reads what the edit screens asked for.
+static void process_job_read(const Job &job)
+{
+  if (job.cmd == Command::LoadJob) {
+    load_job(taskJob, job.arg, fetch, nullptr);
+    taskJob.now = serverNow;
+  } else load_job_trays(taskJob.trays, job.arg, fetch, nullptr);
+  taskJob.seq++;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  sharedJob = taskJob;
+  xSemaphoreGive(lock);
+}
+
+// Saves the changes to a job, when it is still as it was on the screen.
+static int send_changes(const Job &job, const Request &r, char *body, size_t size, CommandReply &reply)
+{
+  static JobDraft draft;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  draft = changes.draft;
+  const uint32_t identity = changes.identity;
+  xSemaphoreGive(lock);
+  if (taskJob.job.id != job.arg || taskJob.job.identity != identity) return ERR_STALE;
+  int code = check_job(job.arg, identity, fetch, nullptr);
+  if (code != 200) return code;
+  if (!draft_body(draft, taskJob.job, serverNow, body, size)) return ERR_STALE;
+  if (strcmp(body, "{}") != 0) code = send_request(job, r, body, reply);
+  if (code < 200 || code >= 300 || draft.when != JobWhen::Top) return code;
+  Request move;
+  const Job top = {Command::QueueMove, job.arg, -1};
+  command_request(top, 0, move);
+  int moved = queue_top_body(taskQueue, job.arg, body, size) ? send_request(top, move, body, reply) : ERR_STALE;
+  reply.notMoved = moved < 200 || moved >= 300;
+  return code;
+}
+
 // A command from the Queue screen. It has nothing to do with the printer being managed, so it is
 // handled whatever the task is polling at the time.
 static void process_queue_command(const QueuedCommand &command)
 {
-  static char body[QUEUE_BODY_SIZE];
+  static char body[JOB_BODY_SIZE > QUEUE_BODY_SIZE ? JOB_BODY_SIZE : QUEUE_BODY_SIZE];
   const Job &job = command.job;
   poll_queue(taskQueue, fetch, nullptr, serverNow);
   Request r;
@@ -165,7 +208,7 @@ static void process_queue_command(const QueuedCommand &command)
   if (!code && !command_request(job, 0, r)) code = ERR_STALE;
   if (!code && job.cmd == Command::QueueMove && !queue_move_body(taskQueue, job.arg, job.arg2, body, sizeof(body))) code = ERR_STALE;
   if (!code) {
-    code = send_request(job, r, body, reply);
+    code = job.cmd == Command::QueueEdit ? send_changes(job, r, body, sizeof(body), reply) : send_request(job, r, body, reply);
     Serial.printf("[bambuddy] %s %s -> %d\n", r.method, r.path, code);
   } else {
     Serial.printf("[bambuddy] command %d not sent: %d\n", int(job.cmd), code);
@@ -280,6 +323,9 @@ static void task(void *)
 
     if (received && is_queue_command(command.job.cmd)) {
       process_queue_command(command);
+      received = false;
+    } else if (received && (command.job.cmd == Command::LoadJob || command.job.cmd == Command::LoadTrays)) {
+      process_job_read(command.job);
       received = false;
     }
 
@@ -411,6 +457,32 @@ bool bambuddy_queue_job(int id, QueueView &out)
   bool found = queue_view(sharedQueue, id, out);
   xSemaphoreGive(lock);
   return found;
+}
+
+uint32_t bambuddy_job_seq()
+{
+  if (!lock) return 0;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  uint32_t seq = sharedJob.seq;
+  xSemaphoreGive(lock);
+  return seq;
+}
+
+void bambuddy_job(JobStore &out)
+{
+  if (!lock) return;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  out = sharedJob;
+  xSemaphoreGive(lock);
+}
+
+void bambuddy_job_changes(const JobDraft &draft, uint32_t identity)
+{
+  if (!lock) return;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  changes.draft = draft;
+  changes.identity = identity;
+  xSemaphoreGive(lock);
 }
 
 void bambuddy_snapshot(Snapshot &out)

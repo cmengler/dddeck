@@ -151,7 +151,7 @@ void ui_outline_button(UiButton &b, uint32_t border, uint32_t text, const lv_fon
   if (b.fill) lv_obj_set_style_radius(b.fill, print_px(10), 0);
 }
 
-static void fill_button(UiButton &b, uint32_t fill, uint32_t text, const lv_font_t *font)
+void ui_fill_button(UiButton &b, uint32_t fill, uint32_t text, const lv_font_t *font)
 {
   lv_obj_set_style_bg_opa(b.btn, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(b.btn, lv_color_hex(fill), 0);
@@ -451,7 +451,7 @@ static void style_action(UiButton &b, lv_obj_t *icon, const Action &a, bool lock
     ui_outline_button(b, C_PRINT_PAUSE, C_PRINT_BTN_TEXT, sora_font(600, 17));
     text = C_PRINT_BTN_TEXT;
   } else {
-    fill_button(b, C_PRINT_PAUSE, C_TEXT, sora_font(600, 17));
+    ui_fill_button(b, C_PRINT_PAUSE, C_TEXT, sora_font(600, 17));
   }
 
   const lv_image_dsc_t *glyph = nullptr;

@@ -12,6 +12,8 @@ extern const lv_image_dsc_t icon_hold, icon_play, icon_pause;
 extern const lv_image_dsc_t icon_thumb_up_sm, icon_thumb_down_sm;
 extern const lv_image_dsc_t icon_print;
 extern const lv_image_dsc_t icon_queue, icon_queue_sm, icon_trash, icon_edit, icon_up, icon_down;
+extern const lv_image_dsc_t icon_users, icon_clock, icon_calendar, icon_reread, icon_close;
+extern const lv_image_dsc_t icon_check, icon_check_sm, icon_right, icon_warn_sm;
 extern const lv_image_dsc_t icon_wrench, icon_spool;
 
 #ifdef __cplusplus

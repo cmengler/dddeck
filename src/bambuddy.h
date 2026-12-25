@@ -166,10 +166,14 @@ enum class Command : uint8_t {
   QueueStart,    // releases a staged job
   QueueRemove,
   QueueMove,     // arg2: -1 one place up, 1 one place down
+  QueueEdit,     // saves what bambuddy_job_changes was given
+  // Not sent anywhere, as LoadSpools: reads for the edit screens (job_edit.h).
+  LoadJob,       // arg: the queue item
+  LoadTrays,     // arg: the printer whose slots the job could use
 };
 inline bool is_queue_command(Command c)
 {
-  return c == Command::QueueStart || c == Command::QueueRemove || c == Command::QueueMove;
+  return c == Command::QueueStart || c == Command::QueueRemove || c == Command::QueueMove || c == Command::QueueEdit;
 }
 
 // A command and the ids it acts on, as the screen showed them when it was pressed.
@@ -247,6 +251,12 @@ void bambuddy_watch_fleet(bool queue);
 void bambuddy_queue_info(QueueInfo &out);
 int bambuddy_queue(int offset, QueueItem *out, int max); // returns how many it gave
 bool bambuddy_queue_job(int id, QueueView &out);         // false when it has left the queue
+// The job being edited, as last read; `id` in it says which was asked for. `seq` alone is cheap.
+struct JobStore;
+struct JobDraft;
+uint32_t bambuddy_job_seq();
+void bambuddy_job(JobStore &out);
+void bambuddy_job_changes(const JobDraft &draft, uint32_t identity); // then send Command::QueueEdit
 // Manage this printer. The task drops the previous printer's snapshot before it polls.
 void bambuddy_select(int printerId);
 

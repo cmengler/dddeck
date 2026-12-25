@@ -62,9 +62,17 @@ bool queue_showing();
 bool queue_tick(); // call often; true when the screen should be drawn again
 void queue_draw(const Roster &r);
 
+// ---- editing a queued job (ui_jobedit.cpp), in front of the Queue screen
+void jobedit_open(const QueueView &v);
+void jobedit_close();
+bool jobedit_showing();
+bool jobedit_tick(); // call often; true when the screen should be drawn again
+void jobedit_draw(const Roster &r);
+
 // ---- buttons as the mockups draw them (ui_panel.cpp). ui_button_set and ui_button_enable
 // paint the plain look again, so these come after them.
 void ui_outline_button(UiButton &b, uint32_t border, uint32_t text, const lv_font_t *font);
+void ui_fill_button(UiButton &b, uint32_t fill, uint32_t text, const lv_font_t *font);
 void ui_place_icon(UiButton &b, lv_obj_t *icon, const lv_image_dsc_t *glyph, uint32_t color); // beside the words
 
 // ---- maintenance screen (ui_tasks.cpp)

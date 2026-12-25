@@ -38,6 +38,7 @@
 #include "messages.h"
 #include "poller.h"
 #include "print_queue.h"
+#include "job_edit.h"
 #include "scenarios.h"
 #include "setup_page.h"
 #include "spools.h"
@@ -284,6 +285,127 @@ void bambuddy_queue_info(QueueInfo &out) { out = queueStore.info; }
 int bambuddy_queue(int offset, QueueItem *out, int max) { return queue_page(queueStore, offset, out, max); }
 bool bambuddy_queue_job(int id, QueueView &out) { return queue_view(queueStore, id, out); }
 
+// ---------------------------------------------------------------- made-up job details
+
+// What the edit screens read, as Bambuddy words it, so the panel's own reading runs on it.
+static JobStore jobStore;
+static struct {
+  JobDraft draft;
+  uint32_t identity = 0;
+} jobChanges;
+static bool mockTraysFail = false;
+static uint32_t jobReadyAt = 0;
+static Job jobAsked;
+
+static int fetch_mock_job(const char *path, JsonDocument &doc, const JsonDocument &filter, void *)
+{
+  static const char *const colours[] = {"#2F5BD6", "#F5C518", "#D83A3A", "#101010", "#FFFFFF"};
+  const std::string p = path;
+  std::string body;
+  int id = 0;
+  if (sscanf(path, "/api/v1/queue/%d", &id) == 1) {
+    for (const MockJob &m : mockQueue) {
+      if (m.id != id) continue;
+      JsonDocument o;
+      o["id"] = id;
+      o["status"] = m.printing ? "printing" : "pending";
+      if (m.printerId) o["printer_id"] = m.printerId;
+      else o["target_model"] = m.model;
+      o["sliced_for_model"] = m.model;
+      o["manual_start"] = m.staged;
+      if (m.scheduled) o["scheduled_time"] = m.scheduled;
+      o["library_file_name"] = std::string(m.name) + ".gcode.3mf";
+      if (id != 107) o["library_file_id"] = id;
+      o["estimated_cost"] = 0.74;
+      if (id == 102) {
+        o["ams_mapping"][0] = 1;
+        o["ams_mapping"][1] = 0;
+      }
+      serializeJson(o, body);
+    }
+  } else if (sscanf(path, "/api/v1/library/files/%d/filament-requirements", &id) == 1) {
+    JsonDocument o;
+    const int n = id == 102 ? 2 : id == 103 ? 3 : id == 106 ? 5 : 1;
+    for (int i = 0; i < n; i++) {
+      JsonObject f = o["filaments"].add<JsonObject>();
+      f["slot_id"] = i + 1;
+      f["type"] = i == 2 ? "PETG" : "PLA";
+      f["color"] = id == 102 ? colours[i ? 3 : 1] : colours[i];
+      f["used_grams"] = 13.5 + 12 * i;
+    }
+    serializeJson(o, body);
+  } else if (p.find("/status") != std::string::npos) {
+    if (mockTraysFail) return 503;
+    const bool on = p != "/api/v1/printers/5/status";
+    body = std::string("{\"connected\":") + (on ? "true" : "false") + R"(,"ams":[{"id":0,"tray":[
+      {"id":0,"tray_type":"PLA","tray_color":"111111FF","exists":true},{"id":1,"tray_type":"PLA","tray_color":"F5C518FF","exists":true},
+      {"id":2,"tray_type":"PETG","tray_color":"D83A3AFF","exists":true},{"id":3,"tray_type":"PLA","tray_color":"8FD3F4FF","exists":true}]},
+      {"id":1,"tray":[{"id":0,"tray_type":"PLA","tray_color":"2F5BD6FF","exists":true},{"id":1,"tray_type":"","exists":false}]}],
+      "vt_tray":[{"id":254,"tray_type":"TPU","tray_color":"FFFFFFFF"}]})";
+  } else if (p.find("/assignments") != std::string::npos) {
+    int printer = 0;
+    sscanf(strstr(path, "printer_id="), "printer_id=%d", &printer);
+    JsonDocument o;
+    const char *names[] = {"Black", "Yellow", "Red", "Ice Blue"};
+    for (int i = 0; i < 4; i++) {
+      JsonObject a = o.add<JsonObject>();
+      a["printer_id"] = printer;
+      a["ams_id"] = 0;
+      a["tray_id"] = i;
+      a["spool_id"] = i + 1;
+      a["spool"]["brand"] = i == 2 ? "Bambu Lab" : "eSUN";
+      a["spool"]["color_name"] = names[i];
+      a["spool"]["label_weight"] = 1000;
+      a["spool"]["weight_used"] = i == 1 ? 990 : 180 + i * 200;
+    }
+    serializeJson(o, body);
+  } else if (p.find("/settings") != std::string::npos) body = R"({"currency":"USD"})";
+  if (body.empty()) return 404;
+  return deserializeJson(doc, body, DeserializationOption::Filter(filter)) ? ERR_BAD_JSON : 200;
+}
+
+static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter, void *);
+
+static void read_job_asked()
+{
+  FetchFn from = live ? fetch : fetch_mock_job;
+  if (jobAsked.cmd == Command::LoadJob) {
+    load_job(jobStore, jobAsked.arg, from, nullptr);
+    jobStore.now = live ? (uint32_t)time(nullptr) : parse_iso_time(MOCK_NOW);
+  } else load_job_trays(jobStore.trays, jobAsked.arg, from, nullptr);
+  jobStore.seq++;
+  jobReadyAt = 0;
+}
+
+uint32_t bambuddy_job_seq() { return jobStore.seq; }
+void bambuddy_job(JobStore &out) { out = jobStore; }
+void bambuddy_job_changes(const JobDraft &draft, uint32_t identity)
+{
+  jobChanges.draft = draft;
+  jobChanges.identity = identity;
+}
+
+static void apply_changes(const Job &job)
+{
+  for (size_t i = 0; i < mockQueue.size(); i++) {
+    if (mockQueue[i].id != job.arg) continue;
+    MockJob m = mockQueue[i];
+    const JobDraft &d = jobChanges.draft;
+    m.printerId = d.any ? 0 : d.printerId;
+    m.printer = m.printerId == 1 ? "dundeez01" : m.printerId == 4 ? "dundeez04" : "dundeez06";
+    static std::string at;
+    char text[24];
+    format_iso_time(text, sizeof(text), parse_iso_time(MOCK_NOW) + (uint32_t)draft_delay(d));
+    if (d.when != JobWhen::Later) m.scheduled = nullptr;
+    else if (d.timeSet) m.scheduled = (at = text).c_str();
+    if (d.when == JobWhen::Top) m.staged = false;
+    mockQueue.erase(mockQueue.begin() + (long)i);
+    mockQueue.insert(mockQueue.begin() + (d.when == JobWhen::Top ? 1 : (long)i), m);
+    break;
+  }
+  read_mock_queue();
+}
+
 static void apply_to_queue(const Job &job)
 {
   for (size_t i = 0; i < mockQueue.size(); i++) {
@@ -338,7 +460,10 @@ static void apply(const Job &job)
     }
     break;
   }
-  case Command::LoadSpools: break; // handled where it is sent
+  case Command::LoadSpools: // handled where they are sent
+  case Command::LoadJob:
+  case Command::LoadTrays: break;
+  case Command::QueueEdit: apply_changes(job); break;
   case Command::QueueStart:
   case Command::QueueRemove:
   case Command::QueueMove: apply_to_queue(job); break;
@@ -357,6 +482,8 @@ static void apply(const Job &job)
   }
 }
 
+static std::string lastEdit; // the last PATCH that would have been sent for a job
+
 // A command takes Bambuddy a moment, as it does on the panel: the answer comes after
 // `answerAfterMs`, and the made-up state is "read again" a little after that.
 static unsigned mockCommands = 0;
@@ -374,6 +501,12 @@ bool bambuddy_send(Command c, int arg, int arg2, CommandTarget, uint32_t request
   if (c == Command::LoadSpools) { // nothing is sent: the list is read again
     inventory.state = SpoolState::Loading;
     spoolsAskedAt = millis();
+    return true;
+  }
+  if (c == Command::LoadJob || c == Command::LoadTrays) {
+    if (jobReadyAt) return false;
+    jobAsked = {c, arg, arg2};
+    jobReadyAt = millis() + 400;
     return true;
   }
   if (sent.waiting) return false;
@@ -395,6 +528,7 @@ static void bambuddy_tick()
       inventory.state = SpoolState::Ready;
     }
   }
+  if (jobReadyAt && (int32_t)(millis() - jobReadyAt) >= 0) read_job_asked();
   if (sent.waiting && millis() - sent.at >= (uint32_t)answerAfterMs) {
     sent.waiting = false;
     cur.answeredRequest = sent.request;
@@ -403,6 +537,11 @@ static void bambuddy_tick()
     static char places[QUEUE_BODY_SIZE];
     const char *body = r.body;
     if (sent.job.cmd == Command::QueueMove && queue_move_body(queueStore, sent.job.arg, sent.job.arg2, places, sizeof(places))) body = places;
+    static char edit[JOB_BODY_SIZE];
+    if (sent.job.cmd == Command::QueueEdit && draft_body(jobChanges.draft, jobStore.job, jobStore.now, edit, sizeof(edit))) {
+      body = edit;
+      lastEdit = edit;
+    }
     printf("[sim] would send: %s %s %s\n", any ? r.method : "(nothing)", r.path, body);
     if (live) {
       cur.settledRequest = sent.request;
@@ -743,6 +882,164 @@ static bool expect(bool ok, const char *what)
   return ok;
 }
 
+// Editing a job: every step, both ways through, and what would be sent.
+static bool edit_shots(const std::string &dir)
+{
+  lv_display_t *disp = shotDisplay;
+  auto shot = [&](const char *name) {
+    lv_refr_now(disp);
+    return save(dir, name);
+  };
+  auto hold = [&](const char *what) {
+    lv_point_t at = button(what);
+    press(disp, at.x, at.y, 1700);
+    release();
+  };
+  Roster r;
+  r.attempted = r.known = true;
+  r.seq = 950;
+  static const char *const models[] = {"P1S", "A1", "A1", "P1S", "P1S", "X1C", "P1S"};
+  for (int i = 0; i < 7; i++) {
+    PrinterCard &p = r.printers[r.count++];
+    p.id = i + 1;
+    snprintf(p.name, sizeof(p.name), "dundeez%02d", i + 1);
+    snprintf(p.model, sizeof(p.model), "%s", models[i]);
+    p.pill = i == 0 ? PrinterPill::Printing : i == 4 ? PrinterPill::Offline : PrinterPill::Idle;
+  }
+  ui_set_roster(r);
+  make_queue();
+  read_mock_queue();
+  home_open();
+  spin(50);
+  tap(disp, label_target("Queue"));
+
+  // From any P1S to one printer, another slot, a time, and an option.
+  tap(disp, label_target("Phone_stand_v3"));
+  if (!shot("edit-from-job")) return false;
+  press(disp, button("Edit").x, button("Edit").y, 60);
+  fingerDown = false;
+  spin(100);
+  if (!shot("edit-reading")) return false;
+  spin(600);
+  if (!shot("edit-target")) return false;
+  tap(disp, button("Next"));
+  if (!shot("edit-filament-any")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, label_target("Specific printer"));
+  if (!shot("edit-target-specific")) return false;
+  tap(disp, button("Next"));
+  if (!shot("edit-printer-none")) return false;
+  tap(disp, button("Next"));
+  tap(disp, label_target("dundeez04"));
+  if (!shot("edit-printer")) return false;
+  tap(disp, button(LV_SYMBOL_DOWN));
+  if (!shot("edit-printer-page-2")) return false;
+  tap(disp, button("Next"));
+  spin(600);
+  if (!shot("edit-filament")) return false;
+  tap(disp, label_target("PLA"));
+  if (!shot("edit-slot")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT)); // the page before
+  spin(50);
+  if (!shot("edit-slot-back")) return false;
+  tap(disp, button(LV_SYMBOL_RIGHT));
+  tap(disp, label_target("Force colour match"));
+  if (!shot("edit-slot-exact")) return false;
+  tap(disp, button("Use B1"));
+  if (!shot("edit-filament-exact")) return false;
+  tap(disp, button("Next"));
+  if (!shot("edit-when")) return false;
+  tap(disp, label_target("Schedule"));
+  tap(disp, button("Next"));
+  if (!shot("edit-schedule")) return false;
+  tap(disp, button(LV_SYMBOL_UP));
+  if (!shot("edit-schedule-day")) return false;
+  tap(disp, button("Next"));
+  tap(disp, label_target("Ask for outcome"));
+  if (!shot("edit-review")) return false;
+  unsigned before = mockCommands;
+  tap(disp, button("Save changes"));
+  if (!expect(mockCommands == before, "a tap saved a job")) return false;
+  hold("Save changes");
+  if (!shot("edit-saving")) return false;
+  spin(1500);
+  if (!shot("edit-saved")) return false;
+  const std::string want = "{\"printer_id\":4,\"target_model\":null,\"target_location\":null,\"ams_mapping\":[4,1,2],"
+                           "\"filament_overrides\":[{\"slot_id\":1,\"type\":\"PLA\",\"color\":\"#2F5BD6\",\"force_color_match\":true}],"
+                           "\"scheduled_time\":\"2026-12-25T19:18:00Z\",\"confirm_outcome\":true}";
+  if (!expect(mockCommands == before + 1 && lastEdit == want, lastEdit.c_str())) return false;
+  tap(disp, button("Done"));
+  spin(50);
+  if (!shot("edit-back-at-job")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+
+  // A job on one printer: nothing changed, then a mismatched slot, and to the top.
+  tap(disp, label_target("Hugo Turns 2"));
+  tap(disp, button("Edit"));
+  spin(600);
+  tap(disp, button("Next"));
+  tap(disp, button("Next"));
+  if (!shot("edit-one-filament")) return false;
+  tap(disp, button("Next"));
+  tap(disp, button("Next"));
+  if (!shot("edit-nothing-changed")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, label_target("PLA"));
+  tap(disp, label_target("A4"));
+  if (!shot("edit-slot-other-colour")) return false;
+  tap(disp, button("Use A4"));
+  if (!shot("edit-mismatch")) return false;
+  mockTraysFail = true;
+  tap(disp, icon_src(&icon_reread, "read again"));
+  if (!shot("edit-reread")) return false;
+  spin(600);
+  if (!shot("edit-slots-unread")) return false;
+  mockTraysFail = false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, button(LV_SYMBOL_CLOSE));
+  if (!shot("edit-closed")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+
+  // Five filaments on two pages; a job whose filaments nobody knows.
+  tap(disp, button(LV_SYMBOL_DOWN));
+  tap(disp, label_target("Fidget_gears_plate_2"));
+  tap(disp, button("Edit"));
+  spin(600);
+  tap(disp, button("Next"));
+  tap(disp, button("Next"));
+  spin(600);
+  if (!shot("edit-filament-many")) return false;
+  tap(disp, button(LV_SYMBOL_DOWN));
+  if (!shot("edit-filament-many-2")) return false;
+  tap(disp, button("Next"));
+  tap(disp, label_target("ASAP"));
+  if (!shot("edit-when-asap")) return false;
+  tap(disp, button("Next"));
+  hold("Save changes");
+  spin(2500);
+  if (!shot("edit-saved-top")) return false;
+  if (!expect(mockQueue[1].id == 106, "ASAP didn't move the job to the top")) return false;
+  tap(disp, button("Done"));
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, label_target("Vase_spiral"));
+  tap(disp, button("Edit"));
+  spin(600);
+  tap(disp, button("Next"));
+  if (!shot("edit-filament-unknown")) return false;
+  // It starts while it is being edited.
+  mockQueue.back().printing = true;
+  read_mock_queue();
+  spin(50);
+  if (!shot("edit-job-started")) return false;
+  spin(NOTICE_WAIT_MS);
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, button(LV_SYMBOL_LEFT));
+  home_close();
+  return true;
+}
+
 // The Queue screen, from Home and back: the list, a job of every kind, a move, a start and a
 // removal, and what it shows when there is nothing to list.
 static bool queue_shots(const std::string &dir)
@@ -884,7 +1181,7 @@ static bool queue_shots(const std::string &dir)
   spin(50);
   if (!shot("home-queue-empty")) return false;
   home_close();
-  return true;
+  return edit_shots(dir);
 }
 
 static int run_shots(const std::string &dir)
@@ -1132,7 +1429,7 @@ static int run_shots(const std::string &dir)
   std::vector<Notice> notices = {{"Busy, try again", true}}; // ui.cpp's own, when the queue is full
   for (Command c : {Command::Pause, Command::Resume, Command::Stop, Command::ClearPlate, Command::ClearErrors,
                     Command::ResumeQueue, Command::StartNext, Command::VerdictGood, Command::VerdictReject,
-                    Command::PerformTask, Command::QueueStart, Command::QueueRemove, Command::QueueMove})
+                    Command::PerformTask, Command::QueueStart, Command::QueueRemove, Command::QueueMove, Command::QueueEdit})
     for (int code : {200, 0, 401, 403, 404, 409, 400, 503, ERR_NO_WIFI, -1, 418}) {
       char text[sizeof(cur.toast)];
       bool ok = command_result({c, 1, 0}, code, text, sizeof(text));

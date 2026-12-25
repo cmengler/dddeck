@@ -55,6 +55,19 @@ uint32_t parse_http_date(const char *text)
   return to_epoch(y, (int)(at - MONTHS) / 3 + 1, d, h, mi, s);
 }
 
+void format_iso_time(char *out, size_t size, uint32_t at)
+{
+  long days = (long)(at / 86400) + 719468;
+  const unsigned left = at % 86400;
+  const long era = days / 146097;
+  const unsigned doe = (unsigned)(days - era * 146097);
+  const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+  const unsigned d = doy - (153 * mp + 2) / 5 + 1, m = mp < 10 ? mp + 3 : mp - 9;
+  const unsigned y = (unsigned)(era * 400) + yoe + (m <= 2);
+  snprintf(out, size, "%04u-%02u-%02uT%02u:%02u:%02uZ", y, m, d, left / 3600, left / 60 % 60, left % 60);
+}
+
 // ---------------------------------------------------------------- the list
 
 static uint32_t name_hash(const QueueItem &q)
@@ -210,7 +223,8 @@ CommandTarget queue_target(const Job &job, const QueueView &v)
     if (q.kind != QueueKind::Staged) return {};
     t.printer = q.printerId;
     return t;
-  case Command::QueueRemove: return t;
+  case Command::QueueRemove:
+  case Command::QueueEdit: return t;
   case Command::QueueMove: // past the job the screen showed beside it, or not at all
     t.related = job.arg2 < 0 ? v.above : v.below;
     t.next = job.arg2 < 0 ? -1 : 1;
@@ -229,20 +243,34 @@ int queue_command_stale(const Job &job, const QueueStore &now, const CommandTarg
   return current.item && current == expected ? 0 : ERR_STALE;
 }
 
-bool queue_move_body(const QueueStore &st, int id, int direction, char *out, size_t size)
+// Every pending job with its place, once the one at `from` has gone to `to`.
+static bool places_body(const QueueStore &st, int from, int to, char *out, size_t size)
 {
-  static QueueView v;
-  if (!queue_view(st, id, v)) return false;
-  int from = v.index, to = direction < 0 ? from - 1 : from + 1;
-  if (!(direction < 0 ? v.above : v.below)) return false;
   size_t n = (size_t)snprintf(out, size, "{\"items\":[");
   int place = 0;
   for (int i = 0; i < st.count; i++) {
-    const QueueItem &q = st.items[i == from ? to : i == to ? from : i];
+    int at = i == to ? from : from < to ? i + (i >= from && i < to) : i - (i > to && i <= from);
+    const QueueItem &q = st.items[at];
     if (q.kind == QueueKind::Printing) continue;
     if (n < size) n += (size_t)snprintf(out + n, size - n, "%s{\"id\":%d,\"position\":%d}", place ? "," : "", q.id, place + 1);
     place++;
   }
   if (n < size) n += (size_t)snprintf(out + n, size - n, "]}");
   return n < size;
+}
+
+bool queue_move_body(const QueueStore &st, int id, int direction, char *out, size_t size)
+{
+  static QueueView v;
+  if (!queue_view(st, id, v) || !(direction < 0 ? v.above : v.below)) return false;
+  return places_body(st, v.index, direction < 0 ? v.index - 1 : v.index + 1, out, size);
+}
+
+bool queue_top_body(const QueueStore &st, int id, char *out, size_t size)
+{
+  static QueueView v;
+  if (!queue_view(st, id, v) || !v.whole || v.item.kind == QueueKind::Printing) return false;
+  int first = 0;
+  while (st.items[first].kind == QueueKind::Printing) first++;
+  return places_body(st, v.index, first, out, size);
 }

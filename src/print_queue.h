@@ -29,9 +29,12 @@ int queue_command_stale(const Job &job, const QueueStore &now, const CommandTarg
 // The body of a QueueMove: every pending job with its new place, as Bambuddy's own queue page
 // sends it. False when the job can't move that way or the body doesn't fit.
 bool queue_move_body(const QueueStore &st, int id, int direction, char *out, size_t size);
+// The same with one job put before every other pending one.
+bool queue_top_body(const QueueStore &st, int id, char *out, size_t size);
 static const size_t QUEUE_BODY_SIZE = 16 + MAX_QUEUE * 40;
 
 // Seconds since 1970 from "2026-12-24T21:30:00Z" (fractions and a missing Z allowed: Bambuddy
 // sends UTC) and from an HTTP Date header, "Fri, 25 Dec 2026 05:26:08 GMT". 0 when unreadable.
 uint32_t parse_iso_time(const char *text);
 uint32_t parse_http_date(const char *text);
+void format_iso_time(char *out, size_t size, uint32_t at); // "2026-12-24T21:30:00Z"

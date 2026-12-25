@@ -783,6 +783,7 @@ void ui_update(const Snapshot &incoming)
     bool inRow = !s.toastBad && ui_session.pend.active &&
                  ((ui_session.pend.cmd == Command::PerformTask && tasks_showing()) ||
                   ((ui_session.pend.cmd == Command::AssignSpool || ui_session.pend.cmd == Command::UnassignSpool) && filament_showing() && !strstr(s.toast, "pending")) ||
+                  (ui_session.pend.cmd == Command::QueueEdit && jobedit_showing() && !strstr(s.toast, "but")) ||
                   (ui_session.pend.cmd == Command::QueueMove && queue_showing())); // the new position says it
     if (s.toast[0] && !inRow) ui_notice(s.toast, s.toastBad);
     if (ui_session.pend.active && s.answeredRequest == ui_session.pend.request) {

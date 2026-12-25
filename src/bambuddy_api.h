@@ -31,6 +31,7 @@ bool command_request(const Job &job, int printerId, Request &out);
 // it worked.
 struct CommandReply {
   bool configurationPending = false, noQueueChanges = false;
+  bool notMoved = false; // a job's changes were saved, but it kept its place
   char conflict[24] = "";
 };
 bool command_result(const Job &job, int code, char *out, size_t size, const CommandReply &reply = {});

@@ -114,7 +114,10 @@ CommandTarget command_target(const Job &job, const Snapshot &s)
   case Command::LoadSpools:
   case Command::QueueStart: // these act on the whole queue: queue_target, print_queue.h
   case Command::QueueRemove:
-  case Command::QueueMove: return {};
+  case Command::QueueMove:
+  case Command::QueueEdit:
+  case Command::LoadJob:
+  case Command::LoadTrays: return {};
   }
   return target;
 }

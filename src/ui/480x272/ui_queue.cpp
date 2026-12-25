@@ -6,6 +6,7 @@
 #include "icons.h"
 #include "ui_home.h"
 #include "ui/480x272/ui_internal.h"
+#include "ui/480x272/ui_parts.h"
 #include "ui/logic/ui_logic.h"
 #include "ui/logic/ui_queue.h"
 
@@ -14,18 +15,12 @@
 #include <cstring>
 
 // Mockup pixels.
-static const int PAD = 8, HEAD_H = 40, TOP = 54, BODY_H = 210, INNER_W = 464;
 static const int RAIL_W = 48, ARROW_H = 56, ROW_GAP = 4;
 static const int LIST_W = INNER_W - RAIL_W - 8;
 static const int ROW_H = (BODY_H - (QUEUE_ROWS - 1) * ROW_GAP) / QUEUE_ROWS;
 static const int MAX_DOTS = 6; // what fits between the arrows; more pages are counted instead
 
 enum class Pane : uint8_t { List, Job, Remove };
-
-struct IconButton {
-  UiButton b;
-  lv_obj_t *icon = nullptr;
-};
 
 static bool showing = false;
 static Pane pane = Pane::List;
@@ -54,56 +49,6 @@ static lv_obj_t *removePane, *lblRemoveName;
 static UiButton btnCancel;
 static IconButton btnConfirm;
 
-// ---------------------------------------------------------------- small parts
-
-static void say(lv_obj_t *label, const char *text)
-{
-  if (strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);
-}
-
-static lv_obj_t *words(lv_obj_t *parent, int weight, int size, uint32_t color)
-{
-  return ui_label(parent, sora_font(weight, size), color, 0, 0, 0);
-}
-
-static lv_obj_t *part(lv_obj_t *parent, int x, int y, int w, int h)
-{
-  lv_obj_t *o = ui_plain(parent);
-  lv_obj_set_pos(o, print_px(x), print_px(y));
-  lv_obj_set_size(o, print_px(w), print_px(h));
-  return o;
-}
-
-static void paint(lv_obj_t *o, uint32_t bg, uint32_t border, int radius)
-{
-  lv_obj_set_style_bg_color(o, lv_color_hex(bg), 0);
-  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(o, print_px(radius), 0);
-  lv_obj_set_style_border_width(o, print_px(2), 0);
-  lv_obj_set_style_border_color(o, lv_color_hex(border), 0);
-}
-
-static void in_a_row(lv_obj_t *o, int gap)
-{
-  lv_obj_set_flex_flow(o, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(o, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(o, print_px(gap), 0);
-}
-
-static lv_obj_t *make_pill(lv_obj_t *parent, lv_obj_t *&label)
-{
-  lv_obj_t *o = ui_plain(parent);
-  lv_obj_set_size(o, LV_SIZE_CONTENT, print_px(20));
-  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(o, print_px(10), 0);
-  lv_obj_set_style_pad_hor(o, print_px(8), 0);
-  label = words(o, 700, 11, C_TEXT);
-  lv_obj_set_width(label, LV_SIZE_CONTENT);
-  lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
-  lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
-  return o;
-}
-
 static void draw_pill(lv_obj_t *o, lv_obj_t *label, const QueueItem &q)
 {
   static const struct {
@@ -115,56 +60,6 @@ static void draw_pill(lv_obj_t *o, lv_obj_t *label, const QueueItem &q)
   say(label, text);
   lv_obj_set_style_bg_color(o, lv_color_hex(look[(int)q.kind].bg), 0);
   lv_obj_set_style_text_color(label, lv_color_hex(look[(int)q.kind].text), 0);
-}
-
-// A dark button with a thin border: Back, the page arrows, Edit and the moves.
-static void quiet_look(UiButton &b, uint32_t text)
-{
-  lv_obj_set_style_radius(b.btn, print_px(10), 0);
-  lv_obj_set_style_bg_opa(b.btn, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(b.btn, lv_color_hex(C_PRINT_CARD), 0);
-  lv_obj_set_style_border_width(b.btn, print_px(2), 0);
-  lv_obj_set_style_border_color(b.btn, lv_color_hex(C_PRINT_LINE), 0);
-  lv_obj_set_style_text_color(b.label, lv_color_hex(text), 0);
-}
-
-static void make_symbol(UiButton &b, lv_obj_t *parent, const char *symbol, void (*fire)(UiButton &), int tag, int x, int y, int w, int h)
-{
-  b = UiButton();
-  ui_button_create(b, parent, fire, tag);
-  lv_obj_set_pos(b.btn, print_px(x), print_px(y));
-  lv_obj_set_size(b.btn, print_px(w), print_px(h));
-  ui_button_set(b, symbol, Kind::Quiet, false);
-  quiet_look(b, C_TEXT);
-}
-
-static void make_button(IconButton &k, lv_obj_t *parent, void (*fire)(UiButton &), int tag, int x, int y, int w, int h)
-{
-  k = IconButton();
-  ui_button_create(k.b, parent, fire, tag);
-  lv_obj_set_pos(k.b.btn, print_px(x), print_px(y));
-  lv_obj_set_size(k.b.btn, print_px(w), print_px(h));
-  k.icon = ui_icon(k.b.btn, &icon_hold, C_TEXT);
-  lv_obj_add_flag(k.icon, LV_OBJ_FLAG_IGNORE_LAYOUT);
-}
-
-// Tap buttons are filled, hold buttons outlined in their own colour. `id` is the job it is for.
-static void draw_button(IconButton &k, const char *text, const lv_image_dsc_t *glyph, Kind kind, bool on, int id)
-{
-  const bool hold = kind != Kind::Quiet;
-  ui_button_set(k.b, text, kind, hold, Icon::None, (uint64_t)(uint32_t)id);
-  ui_button_enable(k.b, on);
-  uint32_t color = C_TEXT;
-  if (hold) {
-    uint32_t border = !on ? C_PRINT_TRACK : kind == Kind::Stop ? C_PRINT_STOP : C_PRINT_PAUSE;
-    color = !on ? C_PRINT_OFF : kind == Kind::Stop ? C_PRINT_STOP_TEXT : C_PRINT_BTN_TEXT;
-    ui_outline_button(k.b, border, color, sora_font(600, kind == Kind::Stop ? 16 : 15));
-  } else {
-    if (!on) color = C_PRINT_OFF;
-    quiet_look(k.b, color);
-    lv_obj_set_style_text_font(k.b.label, sora_font(600, 15), 0);
-  }
-  ui_place_icon(k.b, k.icon, glyph, color);
 }
 
 // ---------------------------------------------------------------- moving about
@@ -221,6 +116,13 @@ static void move_fire(UiButton &b)
   show_pane(Pane::Job);
 }
 
+static void edit_fire(UiButton &)
+{
+  if (box) lv_obj_delete_async(box); // the memory is needed; made again on the way back
+  box = nullptr;
+  jobedit_open(job);
+}
+
 static void ask_remove_fire(UiButton &) { show_pane(Pane::Remove); }
 
 static void cancel_fire(UiButton &) { show_pane(Pane::Job); }
@@ -252,6 +154,7 @@ bool queue_showing() { return showing; }
 bool queue_tick()
 {
   if (!showing) return false;
+  if (jobedit_showing()) return jobedit_tick();
   if (pane != Pane::List && !ui_busy() && millis() - ui_session.activeAt > JOB_IDLE_MS) show_pane(Pane::List);
   QueueInfo now;
   bambuddy_queue_info(now);
@@ -305,26 +208,6 @@ static void build_list()
   lv_obj_center(lblPages);
 }
 
-// An icon in a ring over a headline and a line of text: the empty list and the remove question.
-static lv_obj_t *build_statement(lv_obj_t *parent, int h, const lv_image_dsc_t *glyph, uint32_t bg, uint32_t ring, uint32_t ink, int gap)
-{
-  lv_obj_t *o = part(parent, 0, 0, INNER_W, h);
-  lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(o, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_row(o, print_px(gap), 0);
-  lv_obj_t *circle = part(o, 0, 0, 52, 52);
-  paint(circle, bg, ring, 26);
-  lv_obj_center(ui_icon(circle, glyph, ink));
-  return o;
-}
-
-static lv_obj_t *middle(lv_obj_t *label)
-{
-  lv_obj_set_width(label, lv_pct(100));
-  lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-  return label;
-}
-
 static void build_empty()
 {
   emptyPane = part(box, PAD, TOP, INNER_W, BODY_H);
@@ -356,7 +239,7 @@ static void build_job()
   lblTime = words(strip, 700, 13, C_TEXT);
   lv_obj_set_width(lblTime, LV_SIZE_CONTENT);
 
-  make_button(btnEdit, jobPane, nullptr, 0, 0, gridTop, half, gridH);
+  make_button(btnEdit, jobPane, edit_fire, 0, 0, gridTop, half, gridH);
   make_button(btnStart, jobPane, start_fire, 0, half + 8, gridTop, half, gridH);
   make_button(btnMoveUp, jobPane, move_fire, -1, 0, gridTop + gridH + 6, half, gridH);
   make_button(btnMoveDown, jobPane, move_fire, 1, half + 8, gridTop + gridH + 6, half, gridH);
@@ -485,8 +368,7 @@ static void draw_job()
 
   const bool free = !ui_busy() && info.state == QueueState::Ready;
   const bool pending = q.kind != QueueKind::Printing;
-  // Editing a job is a set of screens of its own, not built yet: the button keeps its place.
-  draw_button(btnEdit, "Edit", &icon_edit, Kind::Quiet, false, q.id);
+  draw_button(btnEdit, "Edit", &icon_edit, Kind::Quiet, free && pending, q.id);
   draw_button(btnStart, ui_pending(Command::QueueStart, q.id) ? "Starting..." : "Start now", &icon_hold, Kind::Neutral,
               free && q.kind == QueueKind::Staged, q.id);
   draw_button(btnMoveUp, "Move up", &icon_up, Kind::Quiet, free && job.above, q.id);
@@ -509,6 +391,10 @@ static void draw_remove()
 
 void queue_draw(const Roster &r)
 {
+  if (jobedit_showing()) {
+    jobedit_draw(r);
+    if (jobedit_showing()) return;
+  }
   roster = &r;
   build();
   bambuddy_queue_info(info);

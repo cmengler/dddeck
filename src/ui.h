@@ -38,3 +38,5 @@ void panel_restart(bool intoSettings);
 void panel_select_printer(int printerId);
 // The printer list is on screen: poll the fleet, not the one printer.
 void panel_show_printers();
+// Home or the Queue screen is: poll the fleet and the whole queue.
+void panel_show_queue();

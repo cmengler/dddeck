@@ -7,7 +7,7 @@ the queue, and a few actions you want while standing at the machine.
 The firmware currently builds for the Guition JC4827W543 (ESP32-S3, 4.3″ 480×272). Capacitive
 (`jc4827w543c`) and resistive (`jc4827w543r`) boards share the display.
 
-The screens start on Home: Bambuddy link, fleet counts, and Printers. Shared behaviour
+The screens start on Home: Bambuddy link, fleet counts, Printers and Queue. Shared behaviour
 lives in `src/ui/logic/` and `src/ui/core/`. Pixel layout for this screen lives in
 `src/ui/480x272/`. Board pins and drivers are in [boards/README.md](boards/README.md).
 

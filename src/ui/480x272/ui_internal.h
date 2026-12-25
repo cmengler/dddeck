@@ -55,6 +55,18 @@ bool printers_showing();
 bool printers_claim(int &printerId);
 void printers_draw();
 
+// ---- the whole queue (ui_queue.cpp)
+void queue_open();
+void queue_close();
+bool queue_showing();
+bool queue_tick(); // call often; true when the screen should be drawn again
+void queue_draw(const Roster &r);
+
+// ---- buttons as the mockups draw them (ui_panel.cpp). ui_button_set and ui_button_enable
+// paint the plain look again, so these come after them.
+void ui_outline_button(UiButton &b, uint32_t border, uint32_t text, const lv_font_t *font);
+void ui_place_icon(UiButton &b, lv_obj_t *icon, const lv_image_dsc_t *glyph, uint32_t color); // beside the words
+
 // ---- maintenance screen (ui_tasks.cpp)
 void tasks_create(lv_obj_t *screen, lv_obj_t *header); // the wrench in `header`; the screen is made when opened
 bool tasks_showing();

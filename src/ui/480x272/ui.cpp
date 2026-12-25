@@ -388,7 +388,7 @@ void ui_begin()
   ui_show(mainBox, false);
 #ifndef PANEL_STATUS_CYCLE
   home_open();
-  panel_show_printers();
+  panel_show_queue();
 #endif
   ui_session.activeAt = millis() | 1;
 }
@@ -740,7 +740,7 @@ void ui_set_roster(const Roster &r)
 {
   latestRoster = r;
   printers_set(r);
-  if ((home_showing() || printers_showing()) && r.seq != shownRoster) ui_redraw_soon();
+  if ((home_showing() || printers_showing() || queue_showing()) && r.seq != shownRoster) ui_redraw_soon();
 }
 
 void ui_update(const Snapshot &incoming)
@@ -756,6 +756,7 @@ void ui_update(const Snapshot &incoming)
   ui_session.latest = &s;
   // The maintenance screen gives way to the status screen when left alone.
   if (tasks_idle_timeout()) ui_session.shownSeq = UINT32_MAX;
+  if (home_tick() || queue_tick()) ui_session.shownSeq = UINT32_MAX;
   if (filament_tick()) ui_session.shownSeq = UINT32_MAX; // closed itself, or its spool list has come
 
   // Don't change the screen under a finger that is in the middle of a hold. A "finger" that
@@ -777,11 +778,12 @@ void ui_update(const Snapshot &incoming)
   // (or at once when it failed: nothing is going to change).
   if (s.toastSeq != shownToast) {
     shownToast = s.toastSeq;
-    // A task marked done, or a spool put in a slot, says so in its own row (ui_tasks.cpp,
+    // A task marked done, a spool put in a slot, or a job moved, says so in its own row (ui_tasks.cpp,
     // ui_filament.cpp): a band there would lie over Back and the page buttons. A failure is said in the band wherever it happens.
     bool inRow = !s.toastBad && ui_session.pend.active &&
                  ((ui_session.pend.cmd == Command::PerformTask && tasks_showing()) ||
-                  ((ui_session.pend.cmd == Command::AssignSpool || ui_session.pend.cmd == Command::UnassignSpool) && filament_showing() && !strstr(s.toast, "pending")));
+                  ((ui_session.pend.cmd == Command::AssignSpool || ui_session.pend.cmd == Command::UnassignSpool) && filament_showing() && !strstr(s.toast, "pending")) ||
+                  (ui_session.pend.cmd == Command::QueueMove && queue_showing())); // the new position says it
     if (s.toast[0] && !inRow) ui_notice(s.toast, s.toastBad);
     if (ui_session.pend.active && s.answeredRequest == ui_session.pend.request) {
       ui_session.pend.answered = !s.toastBad;
@@ -847,6 +849,7 @@ void ui_update(const Snapshot &incoming)
 
   bool home = home_showing();
   bool list = printers_showing();
+  bool queue = queue_showing();
   // Boot and setup messages stay until Bambuddy has answered the printer list. After that,
   // Home (or the printer page) takes the screen. A later message, such as Opening, stays
   // until the page it is waiting for is ready to draw.
@@ -854,8 +857,9 @@ void ui_update(const Snapshot &incoming)
   bool holdMessage = msgBox && (bootMessage || waitPrinter);
   bool drawHome = !holdMessage && home && (ui_session.shownSeq == UINT32_MAX || latestRoster.seq != shownRoster);
   bool drawList = !holdMessage && list && (ui_session.shownSeq == UINT32_MAX || latestRoster.seq != shownRoster);
-  bool drawStatus = !holdMessage && !home && !list && !waitPrinter && s.seq != ui_session.shownSeq && s.seq != 0 && !holding;
-  if (drawHome || drawList || drawStatus) {
+  bool drawQueue = !holdMessage && queue && !holding && (ui_session.shownSeq == UINT32_MAX || latestRoster.seq != shownRoster);
+  bool drawStatus = !holdMessage && !home && !list && !queue && !waitPrinter && s.seq != ui_session.shownSeq && s.seq != 0 && !holding;
+  if (drawHome || drawList || drawQueue || drawStatus) {
     // A status redraw can change what a button does, so a finger still down must not land on it.
     // The list redraws in place: cancelling the press there is what made a tap do nothing.
     if (pressed && !list && !home) lv_indev_wait_release(lv_indev_get_next(nullptr));
@@ -883,6 +887,18 @@ void ui_update(const Snapshot &incoming)
       printers_draw();
       shownRoster = latestRoster.seq;
       ui_session.shownSeq = s.seq;
+    } else if (queue) {
+      drop_message();
+      drop_calibration();
+      tasks_drop();
+      filament_drop();
+      printers_close();
+      home_close();
+      panel_hide();
+      ui_show(mainBox, false);
+      queue_draw(latestRoster);
+      shownRoster = latestRoster.seq;
+      ui_session.shownSeq = s.seq;
     } else {
       home_close();
       draw(s);
@@ -895,7 +911,7 @@ void ui_update(const Snapshot &incoming)
   // Bright while someone is at the panel or should come to it; dimmed otherwise.
   if (pressed) ui_touched();
   bool status = !lv_obj_has_flag(mainBox, LV_OBJ_FLAG_HIDDEN);
-  bool rest = home_showing() || printers_showing() || (s.seq != 0 && status && !wants_someone() && !lost && !ui_session.pend.active);
+  bool rest = home_showing() || printers_showing() || queue_showing() || (s.seq != 0 && status && !wants_someone() && !lost && !ui_session.pend.active);
   uint32_t idle = millis() - ui_session.activeAt;
   ui_set_dimmed(rest && idle > DIM_AFTER_MS && idle < 0x80000000u);
 }

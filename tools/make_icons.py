@@ -6,7 +6,8 @@ it reads <path> and <rect> elements, flattens their curves and fills or strokes 
 Handles the path commands these icons use (M L H V C S A Z, either case); not a general SVG reader.
 
 Most icons are Google's Material Icons, Apache License 2.0 (see tools/icons/LICENSE.txt).
-print.svg is the outline icon from the 480 home mockup.
+print.svg is the outline icon from the 480 home mockup. queue, trash, edit, arrow_up and
+arrow_down are Lucide icons, ISC License (see tools/icons/LUCIDE-LICENSE.txt).
 
 Run from anywhere:  python3 tools/make_icons.py
 """
@@ -31,6 +32,12 @@ ICONS = {
     "icon_thumb_up_sm": ("thumb_up.svg", 24),
     "icon_thumb_down_sm": ("thumb_down.svg", 24),
     "icon_print": ("print.svg", 32),
+    "icon_queue": ("queue.svg", 32),
+    "icon_queue_sm": ("queue.svg", 26),
+    "icon_trash": ("trash.svg", 26),
+    "icon_edit": ("edit.svg", 20),
+    "icon_up": ("arrow_up.svg", 20),
+    "icon_down": ("arrow_down.svg", 20),
     "icon_wrench": ("build.svg", 18),
     "icon_spool": ("spool.svg", 22),
 }
@@ -292,6 +299,7 @@ def main():
         "// tune, pan_tool, play_arrow, pause), Apache License 2.0, see tools/icons/LICENSE.txt.\n"
         "// Modified: the SVG paths are rasterised into 8-bit alpha masks.\n"
         "// spool: drawn for this project. print: outline icon from the 480 home mockup.\n"
+        "// queue, trash, edit, arrows: Lucide, ISC License, see tools/icons/LUCIDE-LICENSE.txt.\n"
         '#include "icons.h"\n'
     ]
     for name, (file, size) in ICONS.items():

@@ -1,6 +1,7 @@
 #include "bambuddy.h"
 #include "bambuddy_api.h"
 #include "poller.h"
+#include "print_queue.h"
 #include "settings.h"
 #include "http_json.h"
 #include "ui/logic/ui_logic.h"
@@ -26,6 +27,20 @@ struct QueuedCommand {
 };
 // The spool list: the task's own, and the copy the screen reads rows from (under `lock`).
 static SpoolStore taskSpools, sharedSpools;
+// The whole queue, the same way.
+static QueueStore taskQueue, sharedQueue;
+static uint32_t serverNow = 0; // the clock on Bambuddy's last answer; the panel has none of its own
+
+static void publish_queue()
+{
+  xSemaphoreTake(lock, portMAX_DELAY);
+  if (!queue_copy(taskQueue, sharedQueue)) {
+    sharedQueue.info = taskQueue.info;
+    sharedQueue.info.state = QueueState::Failed;
+    sharedQueue.info.code = ERR_NO_MEMORY;
+  }
+  xSemaphoreGive(lock);
+}
 
 static void publish_spools()
 {
@@ -67,16 +82,16 @@ static void publish_toast()
   xSemaphoreGive(lock);
 }
 
-static int send_request(const Job &job, const Request &r, CommandReply &reply)
+static int send_request(const Job &job, const Request &r, const char *body, CommandReply &reply)
 {
   if (int err = precheck()) return err;
   ResponseClient client;
   HTTPClient http;
   if (!begin_request(http, client, r.path)) return ERR_BAD_URL;
-  if (r.body[0]) http.addHeader("Content-Type", "application/json");
-  int code = http.sendRequest(r.method, (uint8_t *)r.body, strlen(r.body));
+  if (body[0]) http.addHeader("Content-Type", "application/json");
+  int code = http.sendRequest(r.method, (uint8_t *)body, strlen(body));
   if (client.exceeded()) code = ERR_BAD_JSON;
-  if ((code == 409 && job.cmd == Command::StartNext) ||
+  if ((code == 409 && (job.cmd == Command::StartNext || job.cmd == Command::QueueStart)) ||
       (code == 200 && (job.cmd == Command::AssignSpool || job.cmd == Command::ResumeQueue)) ||
       (code == 201 && job.cmd == Command::AssignSpool)) {
     JsonDocument filter;
@@ -99,7 +114,10 @@ static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter
   ResponseClient client;
   HTTPClient http;
   if (!begin_request(http, client, path)) return ERR_BAD_URL;
+  static const char *wanted[] = {"Date"};
+  http.collectHeaders(wanted, 1);
   int code = http.GET();
+  if (uint32_t now = parse_http_date(http.header("Date").c_str())) serverNow = now;
   if (client.exceeded()) code = ERR_BAD_JSON;
   if (code == 200) code = read_json(http, doc, filter);
   http.end();
@@ -120,7 +138,7 @@ static void process_command(const QueuedCommand &command)
   // The printer the button was pressed for, not whichever one is selected by the time this runs.
   if (!code && !command_request(job, command.expected.printer, r)) code = ERR_STALE;
   if (!code) {
-    code = send_request(job, r, reply);
+    code = send_request(job, r, r.body, reply);
     Serial.printf("[bambuddy] %s %s -> %d\n", r.method, r.path, code);
   } else {
     Serial.printf("[bambuddy] command %d not sent: %d\n", int(job.cmd), code);
@@ -133,24 +151,60 @@ static void process_command(const QueuedCommand &command)
   vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
 }
 
+// A command from the Queue screen. It has nothing to do with the printer being managed, so it is
+// handled whatever the task is polling at the time.
+static void process_queue_command(const QueuedCommand &command)
+{
+  static char body[QUEUE_BODY_SIZE];
+  const Job &job = command.job;
+  poll_queue(taskQueue, fetch, nullptr, serverNow);
+  Request r;
+  CommandReply reply;
+  body[0] = 0;
+  int code = queue_command_stale(job, taskQueue, command.expected, millis() - command.queuedAt);
+  if (!code && !command_request(job, 0, r)) code = ERR_STALE;
+  if (!code && job.cmd == Command::QueueMove && !queue_move_body(taskQueue, job.arg, job.arg2, body, sizeof(body))) code = ERR_STALE;
+  if (!code) {
+    code = send_request(job, r, body, reply);
+    Serial.printf("[bambuddy] %s %s -> %d\n", r.method, r.path, code);
+  } else {
+    Serial.printf("[bambuddy] command %d not sent: %d\n", int(job.cmd), code);
+  }
+  local.toastBad = !command_result(job, code, local.toast, sizeof(local.toast), reply);
+  local.answeredRequest = command.request;
+  ++local.toastSeq;
+  publish_toast();
+  vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
+  poll_queue(taskQueue, fetch, nullptr, serverNow);
+  publish_queue();
+  local.settledRequest = command.request;
+  // At once, not after the round of printers that may follow.
+  xSemaphoreTake(lock, portMAX_DELAY);
+  shared.settledRequest = local.settledRequest;
+  xSemaphoreGive(lock);
+}
+
 // What the screen asked for between polls. The task is the only one that changes `poller`.
 static TaskHandle_t worker = nullptr;
 static Roster localRoster, sharedRoster;
 struct Wish {
   uint32_t seq = 0;
   bool fleet = false;
+  bool queue = false;
   int printerId = 0;
 };
 static Wish wish, applied;
 static bool discover = true;
 static bool fleet = false;
+static bool wholeQueue = true; // with the fleet; Home, the first screen, counts the jobs
 static uint32_t namesAt = 0;
 
-static void wish_for(bool toFleet, int printerId)
+static void wish_for(bool toFleet, bool queue, int printerId)
 {
   if (!lock) return;
   xSemaphoreTake(lock, portMAX_DELAY);
   wish.fleet = toFleet;
+  wish.queue = queue;
   wish.printerId = printerId;
   wish.seq++;
   xSemaphoreGive(lock);
@@ -184,6 +238,7 @@ static void apply_wish()
   applied = w;
   discover = false;
   fleet = w.fleet;
+  wholeQueue = w.queue;
   if (w.fleet || w.printerId <= 0) return;
   if (w.printerId != poller.printerId) reset_printer(w.printerId);
   else poller.printerId = w.printerId;
@@ -223,6 +278,11 @@ static void task(void *)
     bool received = xQueueReceive(commands, &command, 0) == pdTRUE;
     bool loadSpools = received && command.job.cmd == Command::LoadSpools;
 
+    if (received && is_queue_command(command.job.cmd)) {
+      process_queue_command(command);
+      received = false;
+    }
+
     // The first pass lists printers before any wish, so a wake at startup cannot skip it.
     bool listed = false;
     if (discover) {
@@ -237,6 +297,10 @@ static void task(void *)
 
     if (fleet) {
       if (received) reject_queued(command);
+      if (wholeQueue) {
+        poll_queue(taskQueue, fetch, nullptr, serverNow);
+        publish_queue();
+      }
       if (!listed) read_roster(true);
     } else {
       if (loadSpools) {
@@ -298,9 +362,9 @@ void bambuddy_roster(Roster &out)
   xSemaphoreGive(lock);
 }
 
-void bambuddy_watch_fleet() { wish_for(true, 0); }
+void bambuddy_watch_fleet(bool queue) { wish_for(true, queue, 0); }
 
-void bambuddy_select(int printerId) { wish_for(false, printerId); }
+void bambuddy_select(int printerId) { wish_for(false, false, printerId); }
 
 int bambuddy_spools(const char *material, int offset, Spool *out, int max, int &total, SpoolState &state)
 {
@@ -321,6 +385,32 @@ int bambuddy_spool_materials(char out[][SPOOL_MATERIAL], int max)
   int n = spools_materials(sharedSpools, out, max);
   xSemaphoreGive(lock);
   return n;
+}
+
+void bambuddy_queue_info(QueueInfo &out)
+{
+  if (!lock) return;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  out = sharedQueue.info;
+  xSemaphoreGive(lock);
+}
+
+int bambuddy_queue(int offset, QueueItem *out, int max)
+{
+  if (!lock) return 0;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  int n = queue_page(sharedQueue, offset, out, max);
+  xSemaphoreGive(lock);
+  return n;
+}
+
+bool bambuddy_queue_job(int id, QueueView &out)
+{
+  if (!lock) return false;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  bool found = queue_view(sharedQueue, id, out);
+  xSemaphoreGive(lock);
+  return found;
 }
 
 void bambuddy_snapshot(Snapshot &out)

@@ -2,6 +2,7 @@
 #include "response_json.h"
 #include "bambuddy_api.h"
 #include "bambuddy_parse.h"
+#include "print_queue.h"
 
 #include <cstdio>
 #include <cstring>
@@ -130,6 +131,24 @@ void poll_once(Poller &p, Snapshot &s, FetchFn fetch, void *ctx)
   }
 
   s.seq++;
+}
+
+void poll_queue(QueueStore &q, FetchFn fetch, void *ctx, const uint32_t &serverNow)
+{
+  JsonDocument filter;
+  ResponseDocument doc;
+  print_queue_filter(filter);
+  int code = fetch(QUEUE_PATH, doc, filter, ctx);
+  if (code == 200 && !doc.is<JsonArray>()) code = ERR_BAD_JSON;
+  if (code == 200 && !parse_print_queue(doc, serverNow, q)) code = ERR_NO_MEMORY;
+  if (code == 200) {
+    q.misses = 0;
+    q.info.state = QueueState::Ready;
+  } else if (!(code < 0 && q.info.state == QueueState::Ready && ++q.misses < OFFLINE_AFTER)) {
+    q.info.state = QueueState::Failed;
+  }
+  q.info.code = code;
+  q.info.seq++;
 }
 
 static void tally(Roster &r)

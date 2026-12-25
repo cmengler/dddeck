@@ -140,7 +140,7 @@ static void cycle_tap(lv_event_t *)
 }
 #endif
 
-static void outline_button(UiButton &b, uint32_t border, uint32_t text, const lv_font_t *font)
+void ui_outline_button(UiButton &b, uint32_t border, uint32_t text, const lv_font_t *font)
 {
   lv_obj_set_style_bg_opa(b.btn, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(b.btn, print_px(2), 0);
@@ -163,7 +163,7 @@ static void fill_button(UiButton &b, uint32_t fill, uint32_t text, const lv_font
   if (b.fill) lv_obj_set_style_radius(b.fill, print_px(10), 0);
 }
 
-static void place_icon(UiButton &b, lv_obj_t *icon, const lv_image_dsc_t *glyph, uint32_t color)
+void ui_place_icon(UiButton &b, lv_obj_t *icon, const lv_image_dsc_t *glyph, uint32_t color)
 {
   if (!glyph) {
     ui_show(icon, false);
@@ -442,13 +442,13 @@ static void style_action(UiButton &b, lv_obj_t *icon, const Action &a, bool lock
 
   uint32_t text = C_TEXT;
   if (a.kind == Kind::Stop) {
-    outline_button(b, C_PRINT_STOP, C_PRINT_STOP_TEXT, sora_font(600, 15));
+    ui_outline_button(b, C_PRINT_STOP, C_PRINT_STOP_TEXT, sora_font(600, 15));
     text = C_PRINT_STOP_TEXT;
   } else if (a.kind == Kind::Quiet) {
-    outline_button(b, C_PRINT_QUIET, C_PRINT_QUIET_TEXT, sora_font(600, 17));
+    ui_outline_button(b, C_PRINT_QUIET, C_PRINT_QUIET_TEXT, sora_font(600, 17));
     text = C_PRINT_QUIET_TEXT;
   } else if (single) {
-    outline_button(b, C_PRINT_PAUSE, C_PRINT_BTN_TEXT, sora_font(600, 17));
+    ui_outline_button(b, C_PRINT_PAUSE, C_PRINT_BTN_TEXT, sora_font(600, 17));
     text = C_PRINT_BTN_TEXT;
   } else {
     fill_button(b, C_PRINT_PAUSE, C_TEXT, sora_font(600, 17));
@@ -458,7 +458,7 @@ static void style_action(UiButton &b, lv_obj_t *icon, const Action &a, bool lock
   if (!under && a.icon == Icon::Pause) glyph = &icon_pause;
   else if (!under && a.icon == Icon::Play) glyph = &icon_play;
   else if (!under && a.hold) glyph = &icon_hold;
-  place_icon(b, icon, glyph, text);
+  ui_place_icon(b, icon, glyph, text);
   lv_obj_set_style_opa(b.btn, locked ? LV_OPA_40 : LV_OPA_COVER, 0);
 }
 
@@ -551,8 +551,8 @@ void panel_draw(PanelView v, const Snapshot &s)
     lv_image_set_src(imgFull, v == PanelView::CheckSettings ? &icon_sliders : &icon_wifi_off);
     ui_button_set(btnSettings, "Open settings", Kind::Neutral, true);
     ui_button_enable(btnSettings, true);
-    outline_button(btnSettings, C_PRINT_PAUSE, C_PRINT_BTN_TEXT, sora_font(600, 17));
-    place_icon(btnSettings, imgSettings, &icon_hold, C_PRINT_BTN_TEXT);
+    ui_outline_button(btnSettings, C_PRINT_PAUSE, C_PRINT_BTN_TEXT, sora_font(600, 17));
+    ui_place_icon(btnSettings, imgSettings, &icon_hold, C_PRINT_BTN_TEXT);
     haveLast = true;
     return;
   }
@@ -672,9 +672,9 @@ void panel_draw(PanelView v, const Snapshot &s)
     ui_button_enable(btnGood, !locked && ui_can_write());
     ui_button_enable(btnBad, !locked && ui_can_write());
     ui_button_enable(btnSkip, true);
-    outline_button(btnGood, C_PRINT_OK, C_PRINT_OK, sora_font(600, 17));
-    outline_button(btnBad, C_PRINT_STOP, C_PRINT_FAIL, sora_font(600, 17));
-    outline_button(btnSkip, C_PRINT_QUIET, C_PRINT_QUIET_TEXT, sora_font(600, 17));
+    ui_outline_button(btnGood, C_PRINT_OK, C_PRINT_OK, sora_font(600, 17));
+    ui_outline_button(btnBad, C_PRINT_STOP, C_PRINT_FAIL, sora_font(600, 17));
+    ui_outline_button(btnSkip, C_PRINT_QUIET, C_PRINT_QUIET_TEXT, sora_font(600, 17));
     lv_obj_set_style_opa(btnGood.btn, locked ? LV_OPA_40 : LV_OPA_COVER, 0);
     lv_obj_set_style_opa(btnBad.btn, locked ? LV_OPA_40 : LV_OPA_COVER, 0);
   } else {

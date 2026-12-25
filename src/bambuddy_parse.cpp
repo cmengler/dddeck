@@ -67,7 +67,7 @@ void copy_ascii(char *dst, size_t size, const char *src) { copy_ascii_n(dst, siz
 // A file name for the screen. "Dragon_plate_1.gcode.3mf" -> "Dragon_plate_1": the extension
 // only costs screen space. It comes off before the name is cut to fit, so a long name never
 // ends in half an extension.
-static void copy_name(char *dst, size_t size, const char *src)
+void copy_name(char *dst, size_t size, const char *src)
 {
   size_t n = src ? strlen(src) : 0;
   for (const char *ext : {".gcode.3mf", ".3mf", ".gcode"}) {

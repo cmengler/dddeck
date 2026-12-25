@@ -5,6 +5,8 @@
 // Sends a command and remembers it as under way until Bambuddy has answered and been read
 // again; meanwhile ui_busy() is true and nothing else is sent.
 void ui_send(Command c, int arg = 0, int arg2 = 0);
+// The same for a command about a job on the Queue screen, `v` as that screen shows it.
+void ui_send_queue(Command c, int arg2, const QueueView &v);
 void ui_cancel_pending();
 bool ui_can_write();
 bool ui_busy();

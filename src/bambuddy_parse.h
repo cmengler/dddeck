@@ -33,3 +33,5 @@ extern const char *const QUEUE_GATE_MESSAGE;
 // letters lose their accents (e -> e, ss for the sharp s), anything else becomes '?'.
 // Never cuts a character in half.
 void copy_ascii(char *dst, size_t size, const char *src);
+// The same for a file name, without its .gcode.3mf, .3mf or .gcode.
+void copy_name(char *dst, size_t size, const char *src);

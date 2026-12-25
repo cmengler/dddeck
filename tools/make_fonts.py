@@ -17,10 +17,10 @@ OUT = ROOT / "src" / "fonts"
 SIZES = {
     400: [11, 12, 13, 14],
     600: [10, 11, 12, 13, 14, 15, 16, 17],
-    700: [13, 14, 17, 22, 28, 34],
+    700: [11, 12, 13, 14, 17, 22, 24, 28, 34],
 }
 WEIGHT_FILE = {400: "Sora-Regular.ttf", 600: "Sora-SemiBold.ttf", 700: "Sora-Bold.ttf"}
-RANGE = "0x20-0x7E,0xB0"  # Latin, digits, punctuation, degree
+RANGE = "0x20-0x7E,0xB0,0xB7"  # Latin, digits, punctuation, degree, middle dot
 
 
 def main():

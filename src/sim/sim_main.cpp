@@ -37,6 +37,7 @@
 #include "fw_check.h"
 #include "messages.h"
 #include "poller.h"
+#include "print_queue.h"
 #include "scenarios.h"
 #include "setup_page.h"
 #include "spools.h"
@@ -53,6 +54,7 @@ static Poller poller;
 // on screen keep reading the fleet instead of one printer's queue.
 static Roster liveRoster;
 static bool liveFleet = false;
+static bool liveQueue = true; // and the whole queue, for Home and the Queue screen
 static bool liveDiscover = true;
 static bool livePollSoon = false;
 static uint32_t liveNamesAt = 0;
@@ -136,12 +138,16 @@ void panel_select_printer(int id)
   }
 }
 
-void panel_show_printers()
+static void watch_fleet(bool queue)
 {
   if (!live) return;
   liveFleet = true;
+  liveQueue = queue;
   livePollSoon = true;
 }
+
+void panel_show_printers() { watch_fleet(false); }
+void panel_show_queue() { watch_fleet(true); }
 
 static void toast(const char *text, bool bad)
 {
@@ -214,6 +220,83 @@ int bambuddy_spool_materials(char out[][SPOOL_MATERIAL], int max)
   return inventory.state == SpoolState::Ready ? spools_materials(inventory, out, max) : 0;
 }
 
+// ---------------------------------------------------------------- made-up print queue
+
+// Kept as Bambuddy keeps it and read through the panel's own parser.
+struct MockJob {
+  int id;
+  const char *name;
+  int printerId; // 0: any printer of `model`
+  const char *printer, *model;
+  int minutes;
+  const char *colours;
+  bool printing, staged;
+  const char *scheduled;
+};
+static std::vector<MockJob> mockQueue;
+static QueueStore queueStore; // live mode's too
+static const char *const MOCK_NOW = "2026-12-24T18:18:00Z";
+static int mockQueueCode = 200; // for the pictures of a queue that can't be read
+
+static void make_queue()
+{
+  mockQueue = {
+      {101, "Articulated_dragon_plate_1", 1, "dundeez01", "P1S", 192, "#2F5BD6", true, false, nullptr},
+      {102, "Hugo Turns 2", 1, "dundeez01", "P1S", 83, "#F5C518,#101010", false, false, nullptr},
+      {103, "Phone_stand_v3", 0, nullptr, "P1S", 48, "#2F5BD6,#F5C518,#D83A3A", false, false, nullptr},
+      {104, "Cable_clip_x12", 4, "dundeez04", "P1S", 65, "#FFFFFF", false, true, nullptr},
+      {105, "Benchy_x4", 0, nullptr, "P1S", 130, "#D83A3A", false, false, "2026-12-24T21:30:00Z"},
+      {106, "Fidget_gears_plate_2", 5, "dundeez06", "P1S", 100, "#2F5BD6,#F5C518,#D83A3A,#101010,#FFFFFF", false, false, nullptr},
+      {107, "Vase_spiral", 0, nullptr, "P1S", 242, "", false, false, nullptr},
+  };
+}
+
+static int fetch_mock_queue(const char *, JsonDocument &doc, const JsonDocument &filter, void *)
+{
+  if (mockQueueCode != 200) return mockQueueCode;
+  JsonDocument all;
+  JsonArray list = all.to<JsonArray>();
+  int position = 0;
+  for (const MockJob &m : mockQueue) {
+    JsonObject o = list.add<JsonObject>();
+    o["id"] = m.id;
+    o["position"] = ++position;
+    o["status"] = m.printing ? "printing" : "pending";
+    if (m.printerId) {
+      o["printer_id"] = m.printerId;
+      o["printer_name"] = m.printer;
+    } else o["target_model"] = m.model;
+    o["sliced_for_model"] = m.model;
+    o["manual_start"] = m.staged;
+    if (m.scheduled) o["scheduled_time"] = m.scheduled;
+    o["library_file_name"] = std::string(m.name) + ".gcode.3mf";
+    o["print_time_seconds"] = m.minutes * 60;
+    o["filament_color"] = m.colours;
+  }
+  std::string body;
+  serializeJson(all, body);
+  return deserializeJson(doc, body, DeserializationOption::Filter(filter)) ? ERR_BAD_JSON : 200;
+}
+
+static void read_mock_queue() { poll_queue(queueStore, fetch_mock_queue, nullptr, parse_iso_time(MOCK_NOW)); }
+
+void bambuddy_queue_info(QueueInfo &out) { out = queueStore.info; }
+int bambuddy_queue(int offset, QueueItem *out, int max) { return queue_page(queueStore, offset, out, max); }
+bool bambuddy_queue_job(int id, QueueView &out) { return queue_view(queueStore, id, out); }
+
+static void apply_to_queue(const Job &job)
+{
+  for (size_t i = 0; i < mockQueue.size(); i++) {
+    if (mockQueue[i].id != job.arg) continue;
+    size_t other = job.arg2 < 0 ? i - 1 : i + 1; // wraps past the end when there is none
+    if (job.cmd == Command::QueueStart) mockQueue[i].staged = false;
+    else if (job.cmd == Command::QueueRemove) mockQueue.erase(mockQueue.begin() + (long)i);
+    else if (other < mockQueue.size()) std::swap(mockQueue[i], mockQueue[other]);
+    break;
+  }
+  read_mock_queue();
+}
+
 // Pretends to be Bambuddy: applies the command to the made-up state.
 static void apply(const Job &job)
 {
@@ -256,6 +339,9 @@ static void apply(const Job &job)
     break;
   }
   case Command::LoadSpools: break; // handled where it is sent
+  case Command::QueueStart:
+  case Command::QueueRemove:
+  case Command::QueueMove: apply_to_queue(job); break;
   case Command::PerformTask:
     cur.tasksDue = cur.tasksWarn = 0;
     for (int i = 0; i < cur.taskCount; i++) {
@@ -314,7 +400,10 @@ static void bambuddy_tick()
     cur.answeredRequest = sent.request;
     Request r;
     bool any = command_request(sent.job, live ? poller.printerId : 1, r);
-    printf("[sim] would send: %s %s %s\n", any ? r.method : "(nothing)", r.path, r.body);
+    static char places[QUEUE_BODY_SIZE];
+    const char *body = r.body;
+    if (sent.job.cmd == Command::QueueMove && queue_move_body(queueStore, sent.job.arg, sent.job.arg2, places, sizeof(places))) body = places;
+    printf("[sim] would send: %s %s %s\n", any ? r.method : "(nothing)", r.path, body);
     if (live) {
       cur.settledRequest = sent.request;
       toast("Simulator: not sent", true);
@@ -648,6 +737,156 @@ static std::string slug(const std::string &text)
   return s;
 }
 
+static bool expect(bool ok, const char *what)
+{
+  if (!ok) fprintf(stderr, "Queue screen: %s\n", what);
+  return ok;
+}
+
+// The Queue screen, from Home and back: the list, a job of every kind, a move, a start and a
+// removal, and what it shows when there is nothing to list.
+static bool queue_shots(const std::string &dir)
+{
+  lv_display_t *disp = shotDisplay;
+  auto shot = [&](const char *name) {
+    lv_refr_now(disp);
+    return save(dir, name);
+  };
+  auto id_at = [](size_t i) { return i < mockQueue.size() ? mockQueue[i].id : 0; };
+  Roster r;
+  r.attempted = r.known = true;
+  r.seq = 900;
+  r.count = r.connected = 2;
+  r.printing = 1;
+  r.printers[0].id = 1;
+  r.printers[0].progress = 42;
+  r.printers[0].pill = PrinterPill::Printing;
+  r.printers[1].id = 4;
+  ui_set_roster(r);
+  cur = scenarios[0].make();
+  cur.seq = nextSeq();
+  spin(NOTICE_WAIT_MS);
+  answerAfterMs = 1200;
+  make_queue();
+  read_mock_queue();
+  home_open();
+  spin(50);
+
+  tap(disp, label_target("Queue"));
+  if (!shot("queue")) return false;
+  tap(disp, button(LV_SYMBOL_DOWN));
+  if (!shot("queue-page-2")) return false;
+  tap(disp, button(LV_SYMBOL_UP));
+
+  tap(disp, label_target("Articulated_dragon_plate_1"));
+  if (!shot("queue-job-printing")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, label_target("Hugo Turns 2"));
+  if (!shot("queue-job-next")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, label_target("Phone_stand_v3"));
+  if (!shot("queue-job")) return false;
+
+  unsigned before = mockCommands;
+  tap(disp, button("Move down"));
+  if (!shot("queue-job-moving")) return false;
+  spin(2000);
+  if (!shot("queue-job-moved")) return false;
+  if (!expect(mockCommands == before + 1 && id_at(3) == 103, "Move down didn't swap the two jobs")) return false;
+  tap(disp, button("Move up"));
+  spin(2000);
+  if (!expect(id_at(2) == 103, "Move up didn't move the job back")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+
+  tap(disp, label_target("Cable_clip_x12"));
+  if (!shot("queue-job-staged")) return false;
+  before = mockCommands;
+  lv_point_t at = button("Start now");
+  tap(disp, at);
+  if (!expect(mockCommands == before, "a tap started a staged job")) return false;
+  press(disp, at.x, at.y, 800);
+  if (!shot("queue-job-start-hold")) return false;
+  release();
+  press(disp, at.x, at.y, 1700);
+  release();
+  if (!shot("queue-job-starting")) return false;
+  spin(1500);
+  if (!shot("queue-job-started")) return false;
+  if (!expect(mockCommands == before + 1, "holding Start now didn't send one command")) return false;
+  spin(NOTICE_WAIT_MS);
+
+  // The finger stays down through the question and long after: nothing may be removed.
+  before = mockCommands;
+  at = button("Remove");
+  press(disp, at.x, at.y, 9000);
+  release();
+  if (!shot("queue-remove")) return false;
+  if (!expect(mockCommands == before, "one long hold removed a job")) return false;
+  tap(disp, button("Cancel"));
+  if (!expect(id_at(3) == 104, "Cancel removed the job")) return false;
+  at = button("Remove");
+  press(disp, at.x, at.y, 1700);
+  release();
+  at = button("Remove");
+  press(disp, at.x, at.y, 800);
+  if (!shot("queue-remove-hold")) return false;
+  release();
+  press(disp, at.x, at.y, 1700);
+  release();
+  if (!shot("queue-removing")) return false;
+  spin(1500);
+  if (!shot("queue-removed")) return false;
+  if (!expect(mockCommands == before + 1 && id_at(3) == 105, "Remove didn't take the job out")) return false;
+  spin(NOTICE_WAIT_MS);
+
+  // A scheduled job, which then leaves the queue by itself.
+  tap(disp, label_target("Benchy_x4"));
+  if (!shot("queue-job-scheduled")) return false;
+  mockQueue.erase(mockQueue.begin() + 3);
+  read_mock_queue();
+  spin(50);
+  if (!shot("queue-job-gone")) return false;
+  spin(NOTICE_WAIT_MS);
+
+  // Left alone: the job gives way to the list.
+  tap(disp, label_target("Hugo Turns 2"));
+  restAfterMs = 300;
+  spin(65000);
+  restAfterMs = 0;
+  if (!shot("queue-dimmed")) return false;
+  tap(disp, label_target("Hugo Turns 2")); // wakes the panel and opens the job
+  if (!shot("queue-woken")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+
+  for (int i = 0; i < 50; i++)
+    mockQueue.push_back({200 + i, "A_rather_long_file_name_that_goes_on_past_the_edge_of_its_row_v12", 0, nullptr, "X1 Carbon", 1500, "#2F5BD6", false, i % 2 == 0, nullptr});
+  read_mock_queue();
+  spin(50);
+  if (!shot("queue-long")) return false;
+  tap(disp, button(LV_SYMBOL_DOWN));
+  if (!shot("queue-long-page-2")) return false;
+  tap(disp, {screenW / 3, screenH / 2}); // by place: the name on the row is cut short
+  if (!shot("queue-job-long")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+
+  mockQueue.clear();
+  read_mock_queue();
+  spin(50);
+  if (!shot("queue-empty")) return false;
+  mockQueueCode = 403;
+  read_mock_queue();
+  spin(50);
+  if (!shot("queue-refused")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  if (!shot("home-queue-refused")) return false;
+  mockQueueCode = 200;
+  read_mock_queue();
+  spin(50);
+  if (!shot("home-queue-empty")) return false;
+  home_close();
+  return true;
+}
+
 static int run_shots(const std::string &dir)
 {
   virtualClock = true;
@@ -698,6 +937,10 @@ static int run_shots(const std::string &dir)
   ui_update(cur);
   lv_timer_handler();
   lv_refr_now(disp);
+  if (!save(dir, "home-queue-unread")) return 1;
+  make_queue();
+  read_mock_queue();
+  tap(disp, {screenW / 2, 20}); // nothing there
   if (!save(dir, "home")) return 1;
   tap(disp, label_target("Printers"));
   if (!save(dir, "home-printers")) return 1;
@@ -889,7 +1132,7 @@ static int run_shots(const std::string &dir)
   std::vector<Notice> notices = {{"Busy, try again", true}}; // ui.cpp's own, when the queue is full
   for (Command c : {Command::Pause, Command::Resume, Command::Stop, Command::ClearPlate, Command::ClearErrors,
                     Command::ResumeQueue, Command::StartNext, Command::VerdictGood, Command::VerdictReject,
-                    Command::PerformTask})
+                    Command::PerformTask, Command::QueueStart, Command::QueueRemove, Command::QueueMove})
     for (int code : {200, 0, 401, 403, 404, 409, 400, 503, ERR_NO_WIFI, -1, 418}) {
       char text[sizeof(cur.toast)];
       bool ok = command_result({c, 1, 0}, code, text, sizeof(text));
@@ -1050,6 +1293,8 @@ static int run_shots(const std::string &dir)
     return 1;
   }
   if (!save(dir, "printers-opened")) return 1;
+
+  if (!queue_shots(dir)) return 1;
 
   if (!checks_write(dir + "/checks.txt")) return 1;
   printf("%d problems found by the checks, see %s/checks.txt\n", checks_problems(), dir.c_str());
@@ -1534,6 +1779,10 @@ static void live_poll()
   }
 
   if (liveFleet) {
+    if (liveQueue) {
+      poll_queue(queueStore, fetch, nullptr, (uint32_t)time(nullptr)); // the panel goes by the server's clock
+      printf("[sim] queue: %d, %d jobs\n", queueStore.info.code, queueStore.info.total);
+    }
     if (!listed) live_read_roster(true);
   } else if (poller.printerId > 0) {
     poll_once(poller, cur, fetch, nullptr);
@@ -1551,6 +1800,8 @@ static int run_window()
   if (live) ui_message("Connecting", "Asking Bambuddy...");
   else load_scenario(0);
   if (!live) {
+    make_queue();
+    read_mock_queue();
     Roster home;
     home.attempted = home.known = true;
     home.seq = 1;

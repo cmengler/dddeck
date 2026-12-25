@@ -741,7 +741,6 @@ void ui_set_roster(const Roster &r)
 {
   latestRoster = r;
   printers_set(r);
-  assign_set_roster(r);
   if ((home_showing() || printers_showing() || queue_showing() || assign_showing()) && r.seq != shownRoster) ui_redraw_soon();
 }
 
@@ -756,7 +755,7 @@ void ui_update(const Snapshot &incoming)
   const Snapshot &s = incoming;
 #endif
   ui_session.latest = &s;
-  assign_tick(s);
+  if (assign_tick(s, latestRoster)) ui_session.shownSeq = UINT32_MAX;
   // The maintenance screen gives way to the status screen when left alone.
   if (tasks_idle_timeout()) ui_session.shownSeq = UINT32_MAX;
   if (home_tick() || queue_tick()) ui_session.shownSeq = UINT32_MAX;
@@ -906,7 +905,7 @@ void ui_update(const Snapshot &incoming)
       panel_hide();
       ui_show(mainBox, false);
       if (queue) queue_draw(latestRoster);
-      else assign_draw(s);
+      else assign_draw(s, latestRoster);
       shownRoster = latestRoster.seq;
       ui_session.shownSeq = s.seq;
     } else {

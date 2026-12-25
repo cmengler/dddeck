@@ -15,7 +15,7 @@
 
 static const int FOOT_H = 48, FOOT_Y = BODY_H - FOOT_H, NEXT_W = 236; // the last row of every step
 static const int HALF = (INNER_W - 8) / 2;
-static const uint32_t C_PICKED = 0x12262A, C_NEXT_OFF = 0x17233A;
+static const uint32_t C_NEXT_OFF = 0x17233A;
 static const uint32_t IDLE_MS = 5 * 60000; // left alone: back to the job, nothing saved
 
 static bool showing = false;
@@ -52,54 +52,11 @@ static void go(JobStep to)
   redraw();
 }
 
-// Anything that is not a button but can be tapped: cards, tiles, rows, switches.
-typedef void (*TapFn)(int);
-static void tapped(lv_event_t *e)
-{
-  static bool swallowed = false;
-  if (lv_event_get_code(e) == LV_EVENT_PRESSED) swallowed = ui_touch_wakes();
-  else if (lv_event_get_code(e) == LV_EVENT_CLICKED && !swallowed)
-    ((TapFn)lv_event_get_user_data(e))((int)(intptr_t)lv_obj_get_user_data(lv_event_get_current_target_obj(e)));
-}
-
-static void on_tap(lv_obj_t *o, TapFn fn, int index)
-{
-  lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_user_data(o, (void *)(intptr_t)index);
-  lv_obj_add_event_cb(o, tapped, LV_EVENT_PRESSED, (void *)fn);
-  lv_obj_add_event_cb(o, tapped, LV_EVENT_CLICKED, (void *)fn);
-}
-
-static lv_obj_t *text(lv_obj_t *parent, int weight, int size, uint32_t color, const char *s, bool wide = false)
-{
-  lv_obj_t *l = words(parent, weight, size, color);
-  lv_label_set_text(l, s);
-  lv_obj_set_width(l, wide ? lv_pct(100) : LV_SIZE_CONTENT);
-  return l;
-}
-
-static lv_obj_t *column(lv_obj_t *parent, int gap) // takes what width its row leaves
-{
-  lv_obj_t *o = ui_plain(parent);
-  lv_obj_set_size(o, 0, LV_SIZE_CONTENT);
-  lv_obj_set_flex_grow(o, 1);
-  lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_row(o, print_px(gap), 0);
-  return o;
-}
-
 static void colour_dot(lv_obj_t *parent, int size, uint32_t rgb)
 {
   lv_obj_t *o = part(parent, 0, 0, size, size);
   paint(o, rgb, C_PRINT_OFF, size / 2);
   lv_obj_set_style_border_width(o, 1, 0); // keeps black visible on the dark cards
-}
-
-static lv_obj_t *card(lv_obj_t *parent, int x, int y, int w, int h, bool picked)
-{
-  lv_obj_t *o = part(parent, x, y, w, h);
-  paint(o, picked ? C_PICKED : C_PRINT_CARD, picked ? C_PRINT_TEAL : C_PRINT_LINE, 12);
-  return o;
 }
 
 static void upright(lv_obj_t *o, int gap) // stacks its parts in its middle
@@ -348,11 +305,6 @@ static void draw_target(lv_obj_t *b)
 
 static void draw_printers(lv_obj_t *b, const Roster &r)
 {
-  static const struct {
-    const char *text;
-    uint32_t bg, ink;
-  } state[] = {{"Printing", 0x0F1D33, 0x4C9AFF}, {"Paused", C_PRINT_LOST_BG, C_PRINT_PAUSE_TEXT}, {"Error", C_PRINT_ERR_BG, C_PRINT_STOP_TEXT},
-               {"Idle", 0x102418, C_PRINT_OK}, {"Offline", C_PRINT_LOST_BG, C_PRINT_PAUSE_TEXT}}; // in the order of PrinterPill
   const int gap = 6, tileW = (INNER_W - 48 - 8 - gap) / 2, tileH = (FOOT_Y - 6 - gap) / 2;
   const PrinterCard *fit[MAX_PRINTERS];
   int n = 0, hidden = 0;
@@ -380,10 +332,7 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
     lv_obj_t *names = column(c, 1);
     text(names, 700, 14, C_TEXT, p.name, true);
     text(names, 400, 11, C_PRINT_DIM, p.model, true);
-    lv_obj_t *label, *pill = make_pill(c, label);
-    lv_label_set_text(label, state[(int)p.pill].text);
-    lv_obj_set_style_bg_color(pill, lv_color_hex(state[(int)p.pill].bg), 0);
-    lv_obj_set_style_text_color(label, lv_color_hex(state[(int)p.pill].ink), 0);
+    printer_pill(c, p.pill);
     on_tap(c, printer_tap, p.id);
   }
   if (pages > 1) {

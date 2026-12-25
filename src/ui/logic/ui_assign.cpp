@@ -2,8 +2,22 @@
 
 #include <cstdio>
 #include <cstring>
+#include <strings.h>
 
 static void copy(char *dst, size_t n, const char *src) { snprintf(dst, n, "%s", src ? src : ""); }
+
+void assign_spool_line(char *out, size_t size, const Spool &sp)
+{
+  snprintf(out, size, sp.material[0] ? "#%d \xC2\xB7 %s" : "#%d", sp.id, sp.material);
+}
+
+const char *assign_material(const SpoolMaterial *list, int n, bool chosen, const char *last)
+{
+  if (chosen && !last[0]) return "";
+  for (int i = 0; chosen && i < n; i++)
+    if (strcasecmp(list[i].name, last) == 0) return list[i].name;
+  return n > 0 ? list[0].name : "";
+}
 
 void resolveAssign(const AssignIn &in, AssignOut &out)
 {
@@ -27,11 +41,14 @@ void resolveAssign(const AssignIn &in, AssignOut &out)
     if (last > slots) last = slots;
     snprintf(out.pageLabel, sizeof(out.pageLabel), "Slots %d-%d of %d", first, last, slots);
   }
-  if (in.printer) snprintf(out.printerKicker, sizeof(out.printerKicker), "PRINTER - %d SLOTS", in.slotsReady ? slots : 0);
+  if (!in.slotsReady) copy(out.printerKicker, sizeof(out.printerKicker), "PRINTER");
+  else snprintf(out.printerKicker, sizeof(out.printerKicker), "PRINTER \xC2\xB7 %d SLOTS", slots);
 
   if (!in.printer) {
     copy(out.slotPlaceholder, sizeof(out.slotPlaceholder),
-         in.spool ? "Scan a printer to see its slots" : "Slots appear once a printer is scanned");
+         in.spool ? "Pick a printer to see its slots" : "Slots appear once a printer is picked");
+  } else if (in.unread) {
+    copy(out.slotPlaceholder, sizeof(out.slotPlaceholder), "Bambuddy didn't answer for this printer");
   } else if (!in.slotsReady) {
     copy(out.slotPlaceholder, sizeof(out.slotPlaceholder), "Reading slots...");
   } else if (slots == 0) {
@@ -51,17 +68,24 @@ void resolveAssign(const AssignIn &in, AssignOut &out)
       const AssignSlotIn &s = in.slots[at];
       t.shown = true;
       t.number = at + 1;
+      t.assigned = in.justAssigned && t.number == in.assignedSlot;
       copy(t.type, sizeof(t.type), s.empty || !s.type[0] ? "Empty" : s.type);
-      copy(t.color, sizeof(t.color), s.assignedMark ? "Assigned" : s.color);
+      copy(t.color, sizeof(t.color), t.assigned ? "Assigned" : s.color);
       t.rgb = s.rgb;
       t.empty = s.empty || !s.type[0];
       t.selected = in.selected == at && !in.justAssigned;
-      t.assigned = s.assignedMark;
     }
   }
 
   const bool both = in.printer && in.spool && !in.justAssigned;
   const bool picked = both && in.selected >= 0 && in.selected < slots;
+
+  // What is still missing, in the words for this board.
+  char need[40];
+  const char *how = in.reader ? "Scan or pick" : "Pick";
+  if (in.printer) snprintf(need, sizeof(need), "%s a spool", how);
+  else if (in.spool) snprintf(need, sizeof(need), "%s a printer", how);
+  else snprintf(need, sizeof(need), "%s a printer and a spool", how);
 
   if (in.error[0]) {
     copy(out.hint, sizeof(out.hint), in.error);
@@ -72,12 +96,8 @@ void resolveAssign(const AssignIn &in, AssignOut &out)
   } else if (both) {
     copy(out.hint, sizeof(out.hint), "Pick a slot, then assign");
     out.hintTone = AssignHintTone::Teal;
-  } else if (in.printer) {
-    copy(out.hint, sizeof(out.hint), "Scan a spool to assign");
-  } else if (in.spool) {
-    copy(out.hint, sizeof(out.hint), "Scan a printer to pick a slot");
   } else {
-    copy(out.hint, sizeof(out.hint), "Scan a printer and a spool");
+    copy(out.hint, sizeof(out.hint), need);
   }
 
   if (in.justAssigned) {
@@ -95,14 +115,8 @@ void resolveAssign(const AssignIn &in, AssignOut &out)
   } else if (both) {
     copy(out.button, sizeof(out.button), "Pick a slot");
     out.btn = AssignBtnStyle::Disabled;
-  } else if (in.printer) {
-    copy(out.button, sizeof(out.button), "Scan a spool to assign");
-    out.btn = AssignBtnStyle::Disabled;
-  } else if (in.spool) {
-    copy(out.button, sizeof(out.button), "Scan a printer to pick a slot");
-    out.btn = AssignBtnStyle::Disabled;
   } else {
-    copy(out.button, sizeof(out.button), "Scan a printer and a spool");
+    copy(out.button, sizeof(out.button), need);
     out.btn = AssignBtnStyle::Disabled;
   }
 }

@@ -2773,7 +2773,12 @@ static void test_job_to_the_top()
 
 // ---------------------------------------------------------------- assign spool
 
-static AssignIn assign_blank() { return AssignIn(); }
+static AssignIn assign_blank()
+{
+  AssignIn in;
+  in.reader = true;
+  return in;
+}
 
 static void fill_six_slots(AssignIn &in)
 {
@@ -2792,8 +2797,8 @@ static void test_assign_nothing_scanned()
 {
   AssignOut o;
   resolveAssign(assign_blank(), o);
-  TEST_ASSERT_EQUAL_STRING("Scan a printer and a spool", o.hint);
-  TEST_ASSERT_EQUAL_STRING("Scan a printer and a spool", o.button);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a printer and a spool", o.hint);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a printer and a spool", o.button);
   TEST_ASSERT_EQUAL(AssignHintTone::Dim, o.hintTone);
   TEST_ASSERT_EQUAL(AssignBtnStyle::Disabled, o.btn);
   TEST_ASSERT_FALSE(o.btnEnabled);
@@ -2801,7 +2806,7 @@ static void test_assign_nothing_scanned()
   TEST_ASSERT_FALSE(o.spoolFilled);
   TEST_ASSERT_FALSE(o.showSlots);
   TEST_ASSERT_FALSE(o.tilesLive);
-  TEST_ASSERT_EQUAL_STRING("Slots appear once a printer is scanned", o.slotPlaceholder);
+  TEST_ASSERT_EQUAL_STRING("Slots appear once a printer is picked", o.slotPlaceholder);
 }
 
 static void test_assign_printer_only()
@@ -2811,8 +2816,8 @@ static void test_assign_printer_only()
   fill_six_slots(in);
   AssignOut o;
   resolveAssign(in, o);
-  TEST_ASSERT_EQUAL_STRING("Scan a spool to assign", o.hint);
-  TEST_ASSERT_EQUAL_STRING("Scan a spool to assign", o.button);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a spool", o.hint);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a spool", o.button);
   TEST_ASSERT_TRUE(o.printerFilled);
   TEST_ASSERT_FALSE(o.spoolFilled);
   TEST_ASSERT_TRUE(o.showSlots);
@@ -2820,7 +2825,7 @@ static void test_assign_printer_only()
   TEST_ASSERT_TRUE(o.showPageLabel);
   TEST_ASSERT_EQUAL_STRING("Slots 1-4 of 6", o.pageLabel);
   TEST_ASSERT_EQUAL_INT(4, o.tileCount);
-  TEST_ASSERT_EQUAL_STRING("PRINTER - 6 SLOTS", o.printerKicker);
+  TEST_ASSERT_EQUAL_STRING("PRINTER \xC2\xB7 6 SLOTS", o.printerKicker);
   TEST_ASSERT_FALSE(o.prevOn);
   TEST_ASSERT_TRUE(o.nextOn);
 }
@@ -2831,12 +2836,12 @@ static void test_assign_spool_only()
   in.spool = true;
   AssignOut o;
   resolveAssign(in, o);
-  TEST_ASSERT_EQUAL_STRING("Scan a printer to pick a slot", o.hint);
-  TEST_ASSERT_EQUAL_STRING("Scan a printer to pick a slot", o.button);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a printer", o.hint);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a printer", o.button);
   TEST_ASSERT_FALSE(o.printerFilled);
   TEST_ASSERT_TRUE(o.spoolFilled);
   TEST_ASSERT_FALSE(o.showSlots);
-  TEST_ASSERT_EQUAL_STRING("Scan a printer to see its slots", o.slotPlaceholder);
+  TEST_ASSERT_EQUAL_STRING("Pick a printer to see its slots", o.slotPlaceholder);
 }
 
 static void test_assign_both_no_slot()
@@ -2876,7 +2881,6 @@ static void test_assign_just_assigned()
   in.justAssigned = true;
   in.assignedSlot = 3;
   fill_six_slots(in);
-  in.slots[2].assignedMark = true;
   AssignOut o;
   resolveAssign(in, o);
   TEST_ASSERT_EQUAL_STRING("Spool assigned to slot 3", o.hint);
@@ -2940,6 +2944,47 @@ static void test_assign_error_and_inflight()
   TEST_ASSERT_FALSE(o.btnEnabled);
   TEST_ASSERT_FALSE(o.tilesLive);
   TEST_ASSERT_EQUAL_STRING("Assign to slot 1", o.button);
+}
+
+// The board without a reader never asks for a tag, and a printer that can't be read says so.
+static void test_assign_words_without_a_reader_or_an_answer()
+{
+  AssignIn in;
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Pick a printer and a spool", o.button);
+  in.printer = true;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Pick a spool", o.hint);
+  TEST_ASSERT_EQUAL_STRING("PRINTER", o.printerKicker);
+  TEST_ASSERT_EQUAL_STRING("Reading slots...", o.slotPlaceholder);
+  in.unread = true;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Bambuddy didn't answer for this printer", o.slotPlaceholder);
+  in.unread = false;
+  in.slotsReady = true; // none
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("This printer reports no filament slots", o.slotPlaceholder);
+  TEST_ASSERT_FALSE(o.showSlots);
+}
+
+static void test_assign_opens_on_one_material()
+{
+  SpoolMaterial list[2];
+  snprintf(list[0].name, sizeof(list[0].name), "PLA Flexible");
+  snprintf(list[1].name, sizeof(list[1].name), "PLA");
+  TEST_ASSERT_EQUAL_STRING("PLA Flexible", assign_material(list, 2, false, "")); // the most common
+  TEST_ASSERT_EQUAL_STRING("PLA", assign_material(list, 2, true, "pla"));        // the last one chosen
+  TEST_ASSERT_EQUAL_STRING("", assign_material(list, 2, true, ""));              // all of them, by choice
+  TEST_ASSERT_EQUAL_STRING("PLA Flexible", assign_material(list, 2, true, "ABS")); // none left
+  TEST_ASSERT_EQUAL_STRING("", assign_material(list, 0, false, ""));
+
+  Spool sp;
+  sp.id = 12;
+  snprintf(sp.material, sizeof(sp.material), "PLA");
+  char line[48];
+  assign_spool_line(line, sizeof(line), sp);
+  TEST_ASSERT_EQUAL_STRING("#12 \xC2\xB7 PLA", line);
 }
 
 static void test_nfc_json_printer_and_spool()
@@ -3128,6 +3173,8 @@ int main()
   RUN_TEST(test_assign_pages_six_slots);
   RUN_TEST(test_assign_tiles_need_both_scans);
   RUN_TEST(test_assign_error_and_inflight);
+  RUN_TEST(test_assign_words_without_a_reader_or_an_answer);
+  RUN_TEST(test_assign_opens_on_one_material);
   RUN_TEST(test_nfc_json_printer_and_spool);
   RUN_TEST(test_nfc_json_rejects_missing_id_and_unknown);
   RUN_TEST(test_nfc_ndef_json_record);

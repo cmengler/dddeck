@@ -37,6 +37,7 @@
 #include "icons.h"
 #include "fw_check.h"
 #include "messages.h"
+#include "nfc.h"
 #include "poller.h"
 #include "print_queue.h"
 #include "job_edit.h"
@@ -861,6 +862,25 @@ static lv_obj_t *find_label_text(lv_obj_t *o, const char *text)
   return nullptr;
 }
 
+// Tags for the N and S keys, and for the pictures.
+extern bool simNfc;
+
+static void scan_printer()
+{
+  NfcScan scan;
+  scan.kind = NfcKind::Printer;
+  scan.id = 1;
+  nfc_inject(scan);
+}
+
+static void scan_spool()
+{
+  NfcScan scan;
+  scan.kind = NfcKind::Spool;
+  scan.id = 3;
+  nfc_inject(scan);
+}
+
 static lv_point_t label_target(const char *text)
 {
   lv_obj_update_layout(lv_screen_active());
@@ -1329,20 +1349,57 @@ static int run_shots(const std::string &dir)
   tap(disp, label_target("Assign"));
   spin(800); // the inventory list the spool lookup waits for
   if (!save(dir, "assign-nothing")) return 1;
-  tap(disp, label_target("Scan printer"));
+  // Everything by tapping: the printer, then a spool, narrowed down.
+  tap(disp, label_target("Printer"));
+  if (!save(dir, "assign-pick-printer")) return 1;
+  tap(disp, button(LV_SYMBOL_DOWN));
+  if (!save(dir, "assign-pick-printer-2")) return 1;
+  tap(disp, button(LV_SYMBOL_UP));
+  tap(disp, label_target("X1C"));
+  spin(200);
   if (!save(dir, "assign-printer")) return 1;
-  tap(disp, label_target("X1C")); // clear the printer, then scan the spool first
-  tap(disp, label_target("Scan spool"));
-  if (!save(dir, "assign-spool")) return 1;
-  tap(disp, label_target("Scan printer"));
+  tap(disp, label_target("Spool"));
+  if (!save(dir, "assign-pick-spool")) return 1;
+  tap(disp, label_target("MATERIAL"));
+  if (!save(dir, "assign-pick-material")) return 1;
+  tap(disp, label_target("PLA"));
+  tap(disp, label_target("COLOUR"));
+  if (!save(dir, "assign-pick-colour")) return 1;
+  tap(disp, label_target("Blue"));
+  if (!save(dir, "assign-pick-filtered")) return 1;
+  tap(disp, {200, 80}); // the first row
   if (!save(dir, "assign-both")) return 1;
   tap(disp, label_target("SLOT 3"));
   if (!save(dir, "assign-slot")) return 1;
   tap(disp, label_target("Assign to slot 3"));
   spin(1200);
   if (!save(dir, "assign-assigned")) return 1;
-  tap(disp, label_target(LV_SYMBOL_RIGHT));
+  tap(disp, button(LV_SYMBOL_RIGHT));
   if (!save(dir, "assign-page-2")) return 1;
+  // A tag read while a list is up fills its card and closes the list.
+  tap(disp, label_target("Spool"));
+  scan_spool();
+  spin(200);
+  if (!save(dir, "assign-scanned")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  // The board without a reader, a spool chosen first, and a list that didn't come.
+  simNfc = false;
+  tap(disp, label_target("Assign"));
+  spin(800);
+  if (!save(dir, "assign-no-reader")) return 1;
+  tap(disp, label_target("Spool"));
+  tap(disp, {200, 80});
+  if (!save(dir, "assign-spool")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  spoolsFail = true;
+  tap(disp, label_target("Assign"));
+  spin(800);
+  tap(disp, label_target("Spool"));
+  spin(800);
+  if (!save(dir, "assign-pick-failed")) return 1;
+  spoolsFail = false;
+  simNfc = true;
+  tap(disp, button(LV_SYMBOL_LEFT));
   tap(disp, button(LV_SYMBOL_LEFT));
   home_close();
   printers_close();
@@ -2219,6 +2276,8 @@ static int run_window()
       if (pressed(SDL_SCANCODE_RIGHT)) load_scenario(scenario + 1);
       if (pressed(SDL_SCANCODE_LEFT)) load_scenario(scenario - 1);
     }
+    if (pressed(SDL_SCANCODE_N)) scan_printer();
+    if (pressed(SDL_SCANCODE_S)) scan_spool();
     if (pressed(SDL_SCANCODE_Q)) return 0;
 
     // Input before the poll. A live poll blocks, and a tap that starts and ends during it

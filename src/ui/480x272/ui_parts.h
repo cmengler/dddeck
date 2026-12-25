@@ -2,6 +2,7 @@
 #pragma once
 #include "ui/480x272/ui_internal.h"
 
+static const uint32_t C_PICKED = 0x12262A; // behind what is chosen, with a teal border
 static const int PAD = 8, HEAD_H = 40, TOP = 54, BODY_H = 210, INNER_W = 464;
 
 struct IconButton {
@@ -23,3 +24,12 @@ void make_symbol(UiButton &b, lv_obj_t *parent, const char *symbol, void (*fire)
 void make_button(IconButton &k, lv_obj_t *parent, void (*fire)(UiButton &), int tag, int x, int y, int w, int h);
 void draw_button(IconButton &k, const char *text, const lv_image_dsc_t *glyph, Kind kind, bool on, int id);
 lv_obj_t *build_statement(lv_obj_t *parent, int h, const lv_image_dsc_t *glyph, uint32_t bg, uint32_t ring, uint32_t ink, int gap);
+
+// For screens that are made again for every draw. ui_update never draws under a finger, so no
+// press is lost to it.
+typedef void (*TapFn)(int);
+void on_tap(lv_obj_t *o, TapFn fn, int index); // cards, tiles, rows: what is not a button but can be tapped
+lv_obj_t *text(lv_obj_t *parent, int weight, int size, uint32_t color, const char *s, bool wide = false);
+lv_obj_t *column(lv_obj_t *parent, int gap); // takes what width its row leaves
+lv_obj_t *card(lv_obj_t *parent, int x, int y, int w, int h, bool picked);
+void printer_pill(lv_obj_t *parent, PrinterPill pill);

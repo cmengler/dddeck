@@ -38,8 +38,8 @@ pio run -e sim -t exec
 ```
 
 The window starts on Home. Left and right arrows change sample printer states. Click or hold
-with the mouse. **Q** quits. **Assign** opens the spool screen. Tapping an empty **Scan printer**
-or **Scan spool** card injects a sample tag.
+with the mouse. **Q** quits. On the
+**Assign** screen **N** scans a sample printer tag and **S** a spool tag; tap a card to pick from a list.
 
 To view a real Bambuddy, set `BAMBUDDY_URL` and `BAMBUDDY_KEY`, then:
 

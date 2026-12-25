@@ -1,4 +1,4 @@
-// What the Assign spool screen shows, worked out from the scans and the slot pick. No LVGL
+// What the Assign spool screen shows, worked out from what was scanned or picked. No LVGL
 // in here, so the unit tests cover it; ui_assign.cpp only draws what this decides.
 #pragma once
 #include "bambuddy.h"
@@ -13,13 +13,14 @@ struct AssignSlotIn {
   char color[36] = "";
   uint32_t rgb = 0;
   bool empty = false;
-  bool assignedMark = false;
 };
 
 struct AssignIn {
+  bool reader = false; // there is an NFC reader to scan tags on
   bool printer = false;
   bool spool = false;
   bool slotsReady = false;
+  bool unread = false; // the printer was asked, and Bambuddy gave no answer
   int slotCount = 0;
   int selected = -1; // 0-based slot index, or -1
   int page = 0;
@@ -44,7 +45,7 @@ struct AssignTile {
 struct AssignOut {
   char hint[48] = "";
   AssignHintTone hintTone = AssignHintTone::Dim;
-  char button[32] = "";
+  char button[40] = "";
   AssignBtnStyle btn = AssignBtnStyle::Disabled;
   bool btnEnabled = false;
   bool printerFilled = false;
@@ -62,5 +63,12 @@ struct AssignOut {
   AssignTile tiles[ASSIGN_PAGE];
   int tileCount = 0;
 };
+
+// The spool list. "#12 · PLA Flexible"
+void assign_spool_line(char *out, size_t size, const Spool &sp);
+static const int SPOOL_LOW_G = 100; // less than this stands out
+// The material the list opens on: the one chosen last when there still are such spools, else the
+// most common. Empty: all of them, when that is what was chosen.
+const char *assign_material(const SpoolMaterial *list, int n, bool chosen, const char *last);
 
 void resolveAssign(const AssignIn &in, AssignOut &out);

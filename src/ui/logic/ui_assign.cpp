@@ -1,4 +1,5 @@
 #include "ui_assign.h"
+#include "ui_logic.h"
 
 #include <cstdio>
 #include <cstring>
@@ -17,6 +18,42 @@ const char *assign_material(const SpoolMaterial *list, int n, bool chosen, const
   for (int i = 0; chosen && i < n; i++)
     if (strcasecmp(list[i].name, last) == 0) return list[i].name;
   return n > 0 ? list[0].name : "";
+}
+
+int pad_press(int number, int key)
+{
+  if (key == PAD_CLEAR) return 0;
+  if (key == PAD_DELETE) return number / 10;
+  return number < 1000 ? number * 10 + key : number; // four digits, and none starts with a 0
+}
+
+void resolve_number_pad(int number, int total, const Spool &first, NumberPadOut &out)
+{
+  out = NumberPadOut();
+  out.go = number > 0 && total > 0;
+  out.exact = out.go && first.id == number;
+  out.missing = number > 0 && total == 0;
+  if (!number) {
+    snprintf(out.number, sizeof(out.number), "#");
+    snprintf(out.sub, sizeof(out.sub), "Searches all spools");
+    snprintf(out.button, sizeof(out.button), "Enter a number");
+    return;
+  }
+  snprintf(out.number, sizeof(out.number), "#%d", number);
+  if (out.missing) {
+    snprintf(out.sub, sizeof(out.sub), "No spool with this number");
+    snprintf(out.button, sizeof(out.button), "No match");
+    return;
+  }
+  snprintf(out.button, sizeof(out.button), total == 1 ? "Show %d spool" : "Show %d spools", total);
+  if (!out.exact) {
+    snprintf(out.sub, sizeof(out.sub), "Numbers starting with %d", number);
+    return;
+  }
+  char left[20];
+  format_remaining(left, sizeof(left), first.remainG);
+  snprintf(out.name, sizeof(out.name), "%s", first.name);
+  snprintf(out.sub, sizeof(out.sub), "%s%s%s", first.material, first.material[0] && left[0] ? " \xC2\xB7 " : "", left);
 }
 
 void resolveAssign(const AssignIn &in, AssignOut &out)

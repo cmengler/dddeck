@@ -71,4 +71,17 @@ static const int SPOOL_LOW_G = 100; // less than this stands out
 // most common. Empty: all of them, when that is what was chosen.
 const char *assign_material(const SpoolMaterial *list, int n, bool chosen, const char *last);
 
+// Finding a spool by its number: what the number pad has so far, 0 for nothing.
+static const int PAD_CLEAR = 10, PAD_DELETE = 11; // the other keys are their digit
+int pad_press(int number, int key);
+struct NumberPadOut {
+  char number[8]; // "#142"
+  char name[36];  // the spool with just this number, empty when there is none
+  char sub[48];
+  char button[24];
+  bool exact, missing, go; // `go`: there is something to show
+};
+// `total` spools start with `number`; `first` is the first of them, if any.
+void resolve_number_pad(int number, int total, const Spool &first, NumberPadOut &out);
+
 void resolveAssign(const AssignIn &in, AssignOut &out);

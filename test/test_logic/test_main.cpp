@@ -1634,6 +1634,31 @@ static void test_spool_list_and_pages()
   free(st.items);
 }
 
+// By number: the exact one first, then those that start with it, whatever order they came in.
+static void test_spools_by_number()
+{
+  std::string json = "[";
+  for (int id : {1400, 149, 41, 14, 1, 140, 214, 15, 14001})
+    json += std::string(json.size() > 1 ? "," : "") + "{\"id\":" + std::to_string(id) + ",\"label_weight\":1000,\"weight_used\":" +
+            (id == 14 ? "1000" : "0") + "}";
+  SpoolStore st = spools_of(json + "]");
+  Spool page[4];
+  int total;
+  TEST_ASSERT_EQUAL_INT(4, spools_numbered(st, 14, 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(5, total);
+  const int ids[] = {14, 140, 149, 1400};
+  for (int i = 0; i < 4; i++) TEST_ASSERT_EQUAL_INT(ids[i], page[i].id); // 14 is empty, and still first
+  TEST_ASSERT_EQUAL_INT(1, spools_numbered(st, 14, 4, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(14001, page[0].id);
+  TEST_ASSERT_EQUAL_INT(1, spools_numbered(st, 2, 0, page, 4, total)); // no exact one
+  TEST_ASSERT_EQUAL_INT(214, page[0].id);
+  TEST_ASSERT_EQUAL_INT(0, spools_numbered(st, 9, 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(0, total);
+  TEST_ASSERT_EQUAL_INT(0, spools_numbered(st, 0, 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(0, total);
+  free(st.items);
+}
+
 static void test_spool_colours()
 {
   const struct {
@@ -2968,6 +2993,51 @@ static void test_assign_words_without_a_reader_or_an_answer()
   TEST_ASSERT_FALSE(o.showSlots);
 }
 
+static void test_number_pad()
+{
+  TEST_ASSERT_EQUAL_INT(0, pad_press(0, 0)); // none starts with a 0
+  TEST_ASSERT_EQUAL_INT(140, pad_press(14, 0));
+  TEST_ASSERT_EQUAL_INT(1402, pad_press(140, 2));
+  TEST_ASSERT_EQUAL_INT(1402, pad_press(1402, 7)); // four digits at most
+  TEST_ASSERT_EQUAL_INT(140, pad_press(1402, PAD_DELETE));
+  TEST_ASSERT_EQUAL_INT(0, pad_press(1, PAD_DELETE));
+  TEST_ASSERT_EQUAL_INT(0, pad_press(1402, PAD_CLEAR));
+
+  Spool sp;
+  NumberPadOut o;
+  resolve_number_pad(0, 0, sp, o);
+  TEST_ASSERT_EQUAL_STRING("#", o.number);
+  TEST_ASSERT_EQUAL_STRING("Searches all spools", o.sub);
+  TEST_ASSERT_EQUAL_STRING("Enter a number", o.button);
+  TEST_ASSERT_FALSE(o.go || o.exact || o.missing);
+
+  resolve_number_pad(99, 0, sp, o);
+  TEST_ASSERT_EQUAL_STRING("No spool with this number", o.sub);
+  TEST_ASSERT_EQUAL_STRING("No match", o.button);
+  TEST_ASSERT_TRUE(o.missing);
+  TEST_ASSERT_FALSE(o.go);
+
+  sp.id = 142;
+  sp.remainG = 685;
+  snprintf(sp.name, sizeof(sp.name), "ELEGOO Black");
+  snprintf(sp.material, sizeof(sp.material), "PLA Flexible");
+  resolve_number_pad(14, 10, sp, o);
+  TEST_ASSERT_EQUAL_STRING("Numbers starting with 14", o.sub);
+  TEST_ASSERT_EQUAL_STRING("Show 10 spools", o.button);
+  TEST_ASSERT_EQUAL_STRING("", o.name);
+  TEST_ASSERT_TRUE(o.go);
+
+  resolve_number_pad(142, 1, sp, o);
+  TEST_ASSERT_TRUE(o.exact);
+  TEST_ASSERT_EQUAL_STRING("#142", o.number);
+  TEST_ASSERT_EQUAL_STRING("ELEGOO Black", o.name);
+  TEST_ASSERT_EQUAL_STRING("PLA Flexible \xC2\xB7 685 g left", o.sub);
+  TEST_ASSERT_EQUAL_STRING("Show 1 spool", o.button);
+  sp.remainG = -1;
+  resolve_number_pad(142, 1, sp, o);
+  TEST_ASSERT_EQUAL_STRING("PLA Flexible", o.sub);
+}
+
 static void test_assign_opens_on_one_material()
 {
   SpoolMaterial list[2];
@@ -3127,6 +3197,8 @@ int main()
   RUN_TEST(test_assignments_for_this_printer);
   RUN_TEST(test_spool_list_and_pages);
   RUN_TEST(test_spool_colours);
+  RUN_TEST(test_spools_by_number);
+  RUN_TEST(test_number_pad);
   RUN_TEST(test_a_large_spool_list_is_read_piece_by_piece);
   RUN_TEST(test_spool_requests);
   RUN_TEST(test_poll_round_reads_filament_when_it_should);

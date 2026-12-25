@@ -266,6 +266,7 @@ void bambuddy_select(int printerId);
 // Up to `max` spools of `material` (empty: all) and `colour` (or ANY_COLOUR), starting at the `offset`-th such. Returns how
 // many it gave; `total` is how many there are, `state` how the reading stands.
 int bambuddy_spools(const char *material, int colour, int offset, Spool *out, int max, int &total, SpoolState &state);
+int bambuddy_spools_numbered(int number, int offset, Spool *out, int max, int &total); // as spools_numbered
 SpoolState bambuddy_spool_state();
 int bambuddy_spool_materials(SpoolMaterial *out, int max); // the most common first
 int bambuddy_spool_colours(const char *material, int out[SPOOL_COLOURS]); // how many of each; returns the sum

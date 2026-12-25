@@ -49,6 +49,9 @@ void spools_add(SpoolStore &st, JsonObjectConst spool);
 // Spools with nothing left come after the others. Returns how many it gave; `total` is how many
 // such spools there are.
 int spools_page(const SpoolStore &st, const char *material, int colour, int offset, Spool *out, int max, int &total);
+// The same for the spools whose id starts with the digits of `number`, whatever they are of: the
+// one with just that id first, then by id.
+int spools_numbered(const SpoolStore &st, int number, int offset, Spool *out, int max, int &total);
 // The spool with this id, if the retained list has it.
 bool spools_find(const SpoolStore &st, int id, Spool &out);
 // The different materials in the list, the one with the most spools first. Returns how many.

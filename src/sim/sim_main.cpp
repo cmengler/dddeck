@@ -224,6 +224,12 @@ int bambuddy_spools(const char *material, int colour, int offset, Spool *out, in
   return spools_page(inventory, material, colour, offset, out, max, total);
 }
 
+int bambuddy_spools_numbered(int number, int offset, Spool *out, int max, int &total)
+{
+  total = 0;
+  return inventory.state == SpoolState::Ready ? spools_numbered(inventory, number, offset, out, max, total) : 0;
+}
+
 SpoolState bambuddy_spool_state() { return inventory.state; }
 
 int bambuddy_spool_materials(SpoolMaterial *out, int max)
@@ -1367,6 +1373,30 @@ static int run_shots(const std::string &dir)
   if (!save(dir, "assign-pick-colour")) return 1;
   tap(disp, label_target("Blue"));
   if (!save(dir, "assign-pick-filtered")) return 1;
+  // By number instead. Back forgets what was typed; the X brings the two filters back.
+  const lv_point_t keypad = {400, 28};
+  tap(disp, keypad);
+  if (!save(dir, "assign-number")) return 1;
+  tap(disp, label_target("0")); // no number starts with it
+  tap(disp, label_target("9"));
+  tap(disp, label_target("9"));
+  if (!save(dir, "assign-number-none")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  if (!save(dir, "assign-number-back")) return 1;
+  tap(disp, keypad);
+  tap(disp, label_target("5"));
+  if (!save(dir, "assign-number-partial")) return 1;
+  tap(disp, label_target("1"));
+  if (!save(dir, "assign-number-exact")) return 1;
+  tap(disp, label_target("Clear"));
+  tap(disp, label_target("1"));
+  tap(disp, {108, 240}); // Show
+  if (!save(dir, "assign-number-list")) return 1;
+  tap(disp, label_target("SPOOL NUMBER"));
+  if (!save(dir, "assign-number-edit")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, keypad); // the X is in the same place
+  if (!save(dir, "assign-number-cleared")) return 1;
   tap(disp, {200, 80}); // the first row
   if (!save(dir, "assign-both")) return 1;
   tap(disp, label_target("SLOT 3"));

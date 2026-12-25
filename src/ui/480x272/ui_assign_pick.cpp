@@ -1,5 +1,5 @@
 // 480x272: what the Assign screen picks from. The printers, the spools, and the materials and
-// colours that narrow the spools down. A tap on a card or a row picks it. Nothing is sent here.
+// colours that narrow the spools down, or the number to find one by. A tap on a card or a row picks it. Nothing is sent here.
 #include "fonts.h"
 #include "icons.h"
 #include "nfc.h"
@@ -15,9 +15,10 @@
 
 static const int ROWS = 4, TILES = 4, GRID_COLS = 3, GRID = 12;
 static const int RAIL_W = 48, ARROW_H = 56, LIST_W = INNER_W - RAIL_W - 8, GAP = 6;
+static const int KEY_W = 48; // the button that opens the number pad
 static const int MAX_MATERIALS = 3 * GRID - 1; // with "All materials"
 
-enum class Pick : uint8_t { None, Printer, Spool, Material, Colour };
+enum class Pick : uint8_t { None, Printer, Spool, Material, Colour, Number };
 
 static Pick mode = Pick::None;
 static int page = 0, spoolPage = 0; // the spool list's page while a filter is chosen
@@ -30,6 +31,8 @@ static bool drawnReader = false;
 static char material[SPOOL_MATERIAL] = "";
 static bool materialChosen = false;
 static int colour = ANY_COLOUR;
+static int number = 0; // instead of those two, unless it is 0
+static int typed = 0;  // on the number pad, until Show is tapped
 
 static Spool shown[ROWS];
 static SpoolMaterial materials[MAX_MATERIALS];
@@ -50,7 +53,7 @@ static void go(Pick to, int at = 0)
 
 static void back_fire(UiButton &)
 {
-  if (mode == Pick::Material || mode == Pick::Colour) go(Pick::Spool, spoolPage);
+  if (mode != Pick::Printer && mode != Pick::Spool) go(Pick::Spool, spoolPage);
   else go(Pick::None);
 }
 
@@ -86,6 +89,30 @@ static void material_tap(int i) // 0 is all of them
 static void colour_tap(int i)
 {
   colour = i - 1; // 0 is all of them, ANY_COLOUR
+  go(Pick::Spool);
+}
+
+static void number_tap(int)
+{
+  typed = number;
+  filter_tap((int)Pick::Number);
+}
+
+static void number_clear(int)
+{
+  number = 0;
+  go(Pick::Spool);
+}
+
+static void key_tap(int key)
+{
+  typed = pad_press(typed, key);
+  ui_redraw_soon();
+}
+
+static void number_show(int)
+{
+  number = typed;
   go(Pick::Spool);
 }
 
@@ -185,19 +212,40 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
   rail(b, pages);
 }
 
+static void symbol_button(lv_obj_t *h, int x, const lv_image_dsc_t *icon, TapFn fn)
+{
+  lv_obj_t *c = card(h, x, 0, KEY_W, HEAD_H, false);
+  lv_obj_set_style_radius(c, print_px(10), 0);
+  lv_obj_center(ui_icon(c, icon, C_TEXT));
+  on_tap(c, fn, 0);
+}
+
 static void filter_button(lv_obj_t *h, int x, int w, const char *caption, const char *value, Pick opens)
 {
-  lv_obj_t *c = card(h, x, 0, w, HEAD_H, false);
+  const bool byNumber = opens == Pick::Number;
+  lv_obj_t *c = card(h, x, 0, w, HEAD_H, byNumber);
   lv_obj_set_style_radius(c, print_px(10), 0);
   lv_obj_set_style_pad_hor(c, print_px(8), 0);
   in_a_row(c, 6);
   lv_obj_t *names = column(c, 0);
-  text(names, 600, 10, C_PRINT_DIM, caption, true);
+  text(names, 600, 10, byNumber ? C_PRINT_TEAL : C_PRINT_DIM, caption, true);
   text(names, 700, 14, C_TEXT, value, true);
+  if (byNumber) {
+    ui_icon(c, &icon_keypad, C_TEXT);
+    on_tap(c, number_tap, 0);
+    return;
+  }
   lv_obj_t *caret = ui_label(c, &lv_font_montserrat_14, C_TEXT, 0, 0, 0);
   lv_obj_set_width(caret, LV_SIZE_CONTENT);
   lv_label_set_text(caret, LV_SYMBOL_DOWN);
   on_tap(c, filter_tap, (int)opens);
+}
+
+static int spools_at(int offset, int max, int &total)
+{
+  SpoolState state;
+  return number ? bambuddy_spools_numbered(number, offset, shown, max, total)
+                : bambuddy_spools(material, colour, offset, shown, max, total, state);
 }
 
 static void draw_spools(lv_obj_t *b)
@@ -212,18 +260,23 @@ static void draw_spools(lv_obj_t *b)
     }
   }
   lv_obj_t *h = why ? titles("Choose spool", nfc_ready() ? "Or scan its tag" : "") : head();
-  const int room = INNER_W - 52 - (drawnReader ? 48 : 0), w = (room - 8) / 2;
-  if (!why) {
+  const int room = INNER_W - 52 - (drawnReader ? 48 : 0) - KEY_W - 8, w = (room - 8) / 2;
+  if (!why && number) {
+    char line[12];
+    snprintf(line, sizeof(line), "#%d", number);
+    filter_button(h, 52, room, "SPOOL NUMBER", line, Pick::Number);
+    symbol_button(h, 52 + room + 8, &icon_close, number_clear);
+  } else if (!why) {
     filter_button(h, 52, w, "MATERIAL", material[0] ? material : "All materials", Pick::Material);
     filter_button(h, 52 + w + 8, w, "COLOUR", colour == ANY_COLOUR ? "All colours" : spool_colours[colour].name, Pick::Colour);
+    symbol_button(h, 52 + room + 8, &icon_keypad, number_tap);
   }
 
   int total = 0;
-  SpoolState state;
-  bambuddy_spools(material, colour, 0, shown, 0, total, state);
+  spools_at(0, 0, total);
   const int pages = pages_for(total, ROWS);
-  const int got = why ? 0 : bambuddy_spools(material, colour, page * ROWS, shown, ROWS, total, state);
-  if (!got) note(b, LIST_W, why ? why : "No spools match. Change material or colour.");
+  const int got = why ? 0 : spools_at(page * ROWS, ROWS, total);
+  if (!got) note(b, LIST_W, why ? why : number ? "No spool with this number." : "No spools match. Change material or colour.");
   const int gap = 4, rowH = (BODY_H - (ROWS - 1) * gap) / ROWS;
   for (int i = 0; i < got; i++) {
     const Spool &sp = shown[i];
@@ -301,6 +354,52 @@ static void draw_colours(lv_obj_t *b)
     choice(b, i + 1, spool_colours[i].name, count[i], colour == i, &spool_colours[i].rgb, colour_tap, i + 1);
 }
 
+static void draw_number(lv_obj_t *b)
+{
+  titles("Find by number", "Type the number written on the spool");
+  if (const char *why = not_ready()) return note(b, INNER_W, why);
+  Spool first;
+  int total;
+  bambuddy_spools_numbered(typed, 0, &first, 1, total);
+  NumberPadOut v;
+  resolve_number_pad(typed, total, first, v);
+
+  const int padW = 252, w = INNER_W - padW - 8, showH = 48;
+  lv_obj_t *c = card(b, 0, 0, w, BODY_H - showH - GAP, false);
+  if (v.exact) lv_obj_set_style_border_color(c, lv_color_hex(C_PRINT_TEAL), 0);
+  lv_obj_set_style_pad_hor(c, print_px(12), 0);
+  lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_style_pad_row(c, print_px(4), 0);
+  text(c, 700, 34, typed ? C_TEXT : C_PRINT_OFF, v.number);
+  lv_obj_t *line = part(c, 0, 0, w - 28, 18); // there without a name too, so the rest stays put
+  if (v.exact) {
+    in_a_row(line, 8);
+    lv_obj_t *dot = part(line, 0, 0, 18, 18);
+    paint(dot, first.rgb, C_CARET_OFF, 9);
+    lv_obj_set_flex_grow(text(line, 700, 14, C_TEXT, v.name), 1);
+  }
+  text(c, 400, 11, v.missing ? C_PRINT_PAUSE_TEXT : C_PRINT_DIM, v.sub, true);
+
+  lv_obj_t *show = part(b, 0, BODY_H - showH, w, showH);
+  paint(show, v.go ? C_PRINT_PAUSE : C_PRINT_BG, v.go ? C_PRINT_PAUSE : C_PRINT_TRACK, 10);
+  lv_obj_center(text(show, 600, 16, v.go ? 0xFFFFFF : C_PRINT_DIM, v.button));
+  if (v.go) on_tap(show, number_show, 0);
+
+  const int keyW = (padW - 2 * GAP) / 3, keyH = (BODY_H - 3 * GAP) / 4;
+  static const int keys[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, PAD_CLEAR, 0, PAD_DELETE};
+  for (int i = 0; i < 12; i++) {
+    lv_obj_t *k = card(b, INNER_W - padW + i % 3 * (keyW + GAP), i / 3 * (keyH + GAP), keyW, keyH, false);
+    lv_obj_set_style_radius(k, print_px(10), 0);
+    if (keys[i] > 9) lv_obj_set_style_bg_color(k, lv_color_hex(C_PRINT_BG), 0);
+    const char digit[] = {(char)('0' + keys[i]), 0};
+    lv_obj_center(keys[i] == PAD_DELETE  ? ui_icon(k, &icon_backspace, C_PRINT_QUIET_TEXT)
+                  : keys[i] == PAD_CLEAR ? text(k, 700, 14, C_PRINT_QUIET_TEXT, "Clear")
+                                         : text(k, 700, 22, C_TEXT, digit));
+    on_tap(k, key_tap, keys[i]);
+  }
+}
+
 // ---------------------------------------------------------------- open, close, draw
 
 void pick_printer(int now)
@@ -314,6 +413,7 @@ void pick_spool(int now)
 {
   current = now;
   colour = ANY_COLOUR;
+  number = 0;
   const SpoolState state = bambuddy_spool_state();
   if ((state == SpoolState::None || state == SpoolState::Failed) && !bambuddy_send(Command::LoadSpools)) {
     ui_notice("Busy, try again", true);
@@ -353,6 +453,7 @@ void pick_draw(const Roster &r)
   case Pick::Spool: draw_spools(b); break;
   case Pick::Material: draw_materials(b); break;
   case Pick::Colour: draw_colours(b); break;
+  case Pick::Number: draw_number(b); break;
   case Pick::None: break;
   }
 }

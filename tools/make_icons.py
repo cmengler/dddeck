@@ -51,6 +51,8 @@ ICONS = {
     "icon_warn_sm": ("warning.svg", 16),
     "icon_wrench": ("build.svg", 18),
     "icon_spool": ("spool.svg", 22),
+    "icon_keypad": ("keypad.svg", 22),
+    "icon_backspace": ("backspace.svg", 24),
 }
 
 TOKEN = re.compile(r"[MmLlHhVvCcSsAaZz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?")

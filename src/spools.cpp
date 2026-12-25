@@ -1,6 +1,7 @@
 #include "spools.h"
 #include "bambuddy_parse.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -142,6 +143,23 @@ int spools_page(const SpoolStore &st, const char *material, int colour, int offs
       if (total >= offset && given < max) out[given++] = st.items[i];
       total++;
     }
+  return given;
+}
+
+int spools_numbered(const SpoolStore &st, int number, int offset, Spool *out, int max, int &total)
+{
+  static int16_t match[MAX_SPOOLS]; // too much for the stack; only the screen asks, under the lock
+  total = 0;
+  if (number <= 0) return 0;
+  for (int i = 0; i < st.count; i++) {
+    int id = st.items[i].id;
+    while (id > number) id /= 10;
+    if (id == number) match[total++] = (int16_t)i;
+  }
+  // The shortest is the smallest, so the exact one comes first by itself.
+  std::sort(match, match + total, [&](int16_t a, int16_t b) { return st.items[a].id < st.items[b].id; });
+  int given = 0;
+  for (int i = offset; i < total && given < max; i++) out[given++] = st.items[match[i]];
   return given;
 }
 

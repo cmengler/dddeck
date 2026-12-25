@@ -437,6 +437,16 @@ int bambuddy_spools(const char *material, int colour, int offset, Spool *out, in
   return n;
 }
 
+int bambuddy_spools_numbered(int number, int offset, Spool *out, int max, int &total)
+{
+  total = 0;
+  if (!lock) return 0;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  int n = sharedSpools.state == SpoolState::Ready ? spools_numbered(sharedSpools, number, offset, out, max, total) : 0;
+  xSemaphoreGive(lock);
+  return n;
+}
+
 SpoolState bambuddy_spool_state()
 {
   if (!lock) return SpoolState::None;

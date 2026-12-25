@@ -14,7 +14,7 @@ extern const lv_image_dsc_t icon_print, icon_nfc, icon_nfc_sm;
 extern const lv_image_dsc_t icon_queue, icon_queue_sm, icon_trash, icon_edit, icon_up, icon_down;
 extern const lv_image_dsc_t icon_users, icon_clock, icon_calendar, icon_reread, icon_close;
 extern const lv_image_dsc_t icon_check, icon_check_sm, icon_right, icon_warn_sm;
-extern const lv_image_dsc_t icon_wrench, icon_spool;
+extern const lv_image_dsc_t icon_wrench, icon_spool, icon_keypad, icon_backspace;
 
 #ifdef __cplusplus
 }

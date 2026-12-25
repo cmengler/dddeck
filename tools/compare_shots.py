@@ -6,7 +6,7 @@ Compares decoded pixels, not file bytes: the same picture can be packed differen
 machine, or by a tool that makes PNGs smaller. Fails when there is nothing to compare, and
 when one of the pages given shows a screenshot that isn't there.
 
-Usage: python3 tools/compare_shots.py docs/screenshots shots [README.md docs/*.md ...]
+Usage: python3 tools/compare_shots.py shots/reference shots [README.md ...]
 """
 import re
 import struct

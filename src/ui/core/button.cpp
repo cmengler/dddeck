@@ -1,4 +1,4 @@
-#include "ui_internal.h"
+#include "ui/480x272/ui_internal.h"
 
 #include <cstdio>
 
@@ -118,7 +118,6 @@ void ui_button_set(UiButton &b, const char *text, Kind kind, bool hold, Icon ico
   const char *symbol = icon == Icon::Pause  ? LV_SYMBOL_PAUSE
                        : icon == Icon::Play ? LV_SYMBOL_PLAY
                        : icon == Icon::Stop ? LV_SYMBOL_STOP
-                       : icon == Icon::Check ? LV_SYMBOL_OK
                                              : "";
   snprintf(buf, sizeof(buf), "%s%s%s", symbol, *symbol ? "  " : "", text);
   // The larger size when the words fit the button, on as many lines as they were written in.

@@ -41,7 +41,7 @@ void panel_begin()
 void panel_push(int x, int y, int w, int h, uint16_t *pixels)
 {
   // LVGL's pixels are RGB565 in the processor's byte order. draw16bitRGBBitmap swaps
-  // them on the way out, the same way TFT_eSPI's pushColors does.
+  // them on the way out.
   panel.draw16bitRGBBitmap(x, y, pixels, w, h);
 }
 

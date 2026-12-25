@@ -1,6 +1,7 @@
 // 480x272 layout. Shared behaviour stays in ui/core and ui/logic.
-// Sizes for the screen the UI finds itself on: the unit grid and the three text sizes.
-#include "ui_internal.h"
+// Sizes for this screen: the unit grid still used by filament, maintenance, printers,
+// messages and calibration, and the Montserrat sizes those screens pick.
+#include "ui/480x272/ui_internal.h"
 
 UiMetrics ui;
 
@@ -24,63 +25,10 @@ static const struct {
   int size;
   const lv_font_t *font;
 } built[] = {
-#if LV_FONT_MONTSERRAT_12
-    {12, &lv_font_montserrat_12},
-#endif
-#if LV_FONT_MONTSERRAT_14
     {14, &lv_font_montserrat_14},
-#endif
-#if LV_FONT_MONTSERRAT_16
     {16, &lv_font_montserrat_16},
-#endif
-#if LV_FONT_MONTSERRAT_18
-    {18, &lv_font_montserrat_18},
-#endif
-#if LV_FONT_MONTSERRAT_20
-    {20, &lv_font_montserrat_20},
-#endif
-#if LV_FONT_MONTSERRAT_22
     {22, &lv_font_montserrat_22},
-#endif
-#if LV_FONT_MONTSERRAT_24
-    {24, &lv_font_montserrat_24},
-#endif
-#if LV_FONT_MONTSERRAT_26
-    {26, &lv_font_montserrat_26},
-#endif
-#if LV_FONT_MONTSERRAT_28
-    {28, &lv_font_montserrat_28},
-#endif
-#if LV_FONT_MONTSERRAT_30
-    {30, &lv_font_montserrat_30},
-#endif
-#if LV_FONT_MONTSERRAT_32
     {32, &lv_font_montserrat_32},
-#endif
-#if LV_FONT_MONTSERRAT_34
-    {34, &lv_font_montserrat_34},
-#endif
-#if LV_FONT_MONTSERRAT_36
-    {36, &lv_font_montserrat_36},
-#endif
-#if LV_FONT_MONTSERRAT_38
-    {38, &lv_font_montserrat_38},
-#endif
-#if LV_FONT_MONTSERRAT_40
-    {40, &lv_font_montserrat_40},
-#endif
-#if LV_FONT_MONTSERRAT_42
-    {42, &lv_font_montserrat_42},
-#endif
-#if LV_FONT_MONTSERRAT_44
-    {44, &lv_font_montserrat_44},
-#endif
-#if LV_FONT_MONTSERRAT_46
-    {46, &lv_font_montserrat_46},
-#endif
-#if LV_FONT_MONTSERRAT_48
-    {48, &lv_font_montserrat_48},
-#endif
 };
 
 // The biggest built-in size that is no taller than `units`; the smallest there is when none fits.

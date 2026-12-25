@@ -36,10 +36,8 @@ void checks_begin(int w, int h)
 {
   scrW = w;
   scrH = h;
-  // The smallest panel sold with each resolution (README, "Other boards").
+  // The JC4827W543 is a 4.3" 480x272 panel.
   if (w == 480 && h == 272) diagonal = 4.3f;
-  else if (w == 320 && h == 240) diagonal = 2.4f;
-  else if (w == 480 && h == 320) diagonal = 3.5f;
   if (diagonal > 0) mmPerPx = diagonal * 25.4f / std::sqrt((float)(w * w + h * h));
 }
 

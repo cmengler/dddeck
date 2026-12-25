@@ -3,7 +3,7 @@
 #include "poller.h"
 #include "settings.h"
 #include "http_json.h"
-#include "ui_logic.h"
+#include "ui/logic/ui_logic.h"
 #include "version.h"
 
 #include <ArduinoJson.h>
@@ -229,22 +229,8 @@ static void task(void *)
       read_roster(true);
       listed = true;
       discover = false;
-      int count = localRoster.known ? localRoster.count : 0;
-#if defined(SCREEN_H) && SCREEN_H == 272
-      // The 480x272 panel starts on Home, which keeps reading the fleet until a printer is opened.
+      // Home keeps reading the fleet until a printer is opened.
       fleet = true;
-      (void)count;
-#else
-      if (count > 1) {
-        fleet = true;
-      } else {
-        fleet = false;
-        int id = count == 1 ? localRoster.printers[0].id : settings.printerId;
-        if (id > 0 && id != poller.printerId) reset_printer(id);
-        else if (id > 0) poller.printerId = id;
-        namesAt = millis();
-      }
-#endif
     } else {
       apply_wish();
     }

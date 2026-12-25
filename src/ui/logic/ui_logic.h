@@ -1,24 +1,8 @@
 // What the status screen shows and offers, worked out from a Snapshot. No LVGL in here, so the
-// unit tests cover it; ui.cpp only draws what these functions decide.
+// unit tests cover it; the 480x272 UI only draws what these functions decide.
 #pragma once
 #include <cstddef>
 #include "bambuddy.h"
-
-// What the screen is about right now; decides the words, the buttons and the LED.
-enum class View {
-  Offline,        // Bambuddy has not answered for a long while, or never has
-  CheckSettings,  // Bambuddy said no, or the address can't work: waiting won't help
-  PrinterOffline,
-  Printing,       // and getting ready to (see preparing())
-  Sending,        // Bambuddy has sent the job; the printer hasn't taken it up yet
-  Paused,
-  Verdict,
-  PlateClear,
-  Error,
-  Ready,
-  QueueHeld,
-  Idle,
-};
 
 // Choices made on this panel that the Snapshot doesn't carry.
 struct ViewOptions {
@@ -30,10 +14,8 @@ struct ViewOptions {
 // up on it and says it is offline.
 static const int LINK_LOST_GIVE_UP_S = 300;
 
-View pick_view(const Snapshot &s, const ViewOptions &o);
-
-// 480x272 status screens. Same priority as pick_view, with Heating and Starting split out
-// and Printing-with-error / Paused-with-no-answer as their own layouts. No LVGL.
+// 480x272 status screens. Heating and Starting are split out, and Printing-with-error /
+// Paused-with-no-answer are their own layouts. No LVGL.
 enum class PanelView : uint8_t {
   Offline,
   CheckSettings,
@@ -72,24 +54,14 @@ CommandTarget command_target(const Job &job, const Snapshot &s);
 static const uint32_t COMMAND_MAX_WAIT_MS = 20000;
 int command_stale(const Job &job, const Snapshot &now, const CommandTarget &expected, uint32_t waitedMs);
 
-// Colours by what they mean; ui.cpp has the values.
-enum class Tone : uint8_t { Plain, Dim, Go, Neutral, Caution, Danger, Quiet };
-
 // The words of a view. Empty strings are not drawn.
 struct Face {
-  const char *chip = "";
-  Tone chipTone = Tone::Quiet;
   char headline[72] = "";
-  Tone headlineTone = Tone::Plain;
-  bool headlineIsName = false; // a file name: smaller type, may take two lines
   char sub[96] = "";
-  Tone subTone = Tone::Dim;
 };
 
-void pick_face(View v, const Snapshot &s, Face &out);
-
 enum class Kind : uint8_t { Go, Neutral, Stop, Quiet };
-enum class Icon : uint8_t { None, Pause, Play, Stop, Check };
+enum class Icon : uint8_t { None, Pause, Play, Stop };
 
 struct Action {
   const char *text;
@@ -103,8 +75,6 @@ struct Action {
 
 static const int MAX_ACTIONS = 2;
 
-// The buttons for a view, the main action first. Returns how many.
-int pick_actions(View v, const Snapshot &s, Action out[MAX_ACTIONS]);
 int pick_panel_actions(PanelView v, const Snapshot &s, Action out[MAX_ACTIONS]);
 void pick_panel_face(PanelView v, const Snapshot &s, Face &out);
 void format_estimated(char *out, size_t size, const Snapshot &s); // "1h 40m estimated"
@@ -113,8 +83,6 @@ void describe_panel_offline(int code, int printerId, char *out, size_t size);
 void format_duration(char *out, size_t size, int minutes);  // "1h 05m", "45m"
 void format_left(char *out, size_t size, const Snapshot &s); // "1h 23m left"
 void format_due(char *out, size_t size, const Task &t);       // "Due in 8 print hours", "Overdue by 3 days"
-void format_temps(char *out, size_t size, const Snapshot &s);  // empty when the printer is off
-void format_next(char *out, size_t size, const Snapshot &s);   // "Next: name (3h 12m), +2 more"
 void format_lost(char *out, size_t size, const Snapshot &s);   // "No answer from Bambuddy for 40 s"
 
 void format_slot(char *out, size_t size, const Slot &slot);     // "A2", "HT-A", "Ext"

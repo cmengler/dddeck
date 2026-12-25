@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 #include <lvgl.h>
-#include "ui_logic.h"
+#include "ui/logic/ui_logic.h"
 
 // A hold button fills from the left while the finger stays, and acts when it is full; letting
 // go early empties it. A tap button acts on release. Either calls `fire` once.

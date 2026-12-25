@@ -10,8 +10,7 @@ also has a PN532 NFC reader, used on the Assign screen.
 
 The screens start on Home: Bambuddy link, fleet counts, Printers, and Assign. Shared behaviour
 lives in `src/ui/logic/` and `src/ui/core/`. Pixel layout for this screen lives in
-`src/ui/480x272/`. A later screen size can add another folder beside it; see
-[boards/README.md](boards/README.md).
+`src/ui/480x272/`. Board pins and drivers are in [boards/README.md](boards/README.md).
 
 ## Build and flash
 

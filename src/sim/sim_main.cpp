@@ -9,8 +9,7 @@
 //   program --web <dir>     writes the settings web page as the panel would serve it, in each
 //                           of its states, as .html files
 //   program --demo <dir>    no window; plays a scripted tour of the panel and writes it as raw
-//                           video frames (tools/demo.sh makes a GIF and a video of them)
-//   --size <W>x<H>          with any of the above: another window size than 480x272
+//                           video frames
 //
 // Buttons work with the mouse. Commands change the made-up state and print the request the
 // panel would send; nothing is ever sent anywhere, in live mode either.
@@ -42,17 +41,11 @@
 #include "setup_page.h"
 #include "spools.h"
 #include "ui.h"
-#if defined(SCREEN_H) && SCREEN_H == 272
 #include "ui/480x272/ui_home.h"
-#include "ui_internal.h"
-#endif
+#include "ui/480x272/ui_internal.h"
 
 static Snapshot cur;
-#ifdef SCREEN_W
-static int screenW = SCREEN_W, screenH = SCREEN_H; // --size
-#else
-static int screenW = 480, screenH = 272; // --size
-#endif
+static const int screenW = 480, screenH = 272;
 static bool live = false;
 static bool ledR, ledG, ledB;
 static Poller poller;
@@ -561,25 +554,25 @@ static lv_point_t icon_button(int nth, const char *what)
 }
 
 // The spool and the wrench, by their pictures. Counting icon buttons would tap the wrong one.
-static lv_obj_t *find_icon_src(lv_obj_t *o, const lv_image_dsc_t *a, const lv_image_dsc_t *b)
+static lv_obj_t *find_icon_src(lv_obj_t *o, const lv_image_dsc_t *icon)
 {
   if (lv_obj_check_type(o, &lv_image_class) && lv_obj_is_visible(o)) {
     const void *src = lv_image_get_src(o);
-    if (src == a || src == b) {
+    if (src == icon) {
       for (lv_obj_t *p = o; p; p = lv_obj_get_parent(p))
         if (lv_obj_check_type(p, &lv_button_class)) return p;
       return o;
     }
   }
   for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++)
-    if (lv_obj_t *found = find_icon_src(lv_obj_get_child(o, i), a, b)) return found;
+    if (lv_obj_t *found = find_icon_src(lv_obj_get_child(o, i), icon)) return found;
   return nullptr;
 }
 
-static lv_point_t icon_src(const lv_image_dsc_t *a, const lv_image_dsc_t *b, const char *what)
+static lv_point_t icon_src(const lv_image_dsc_t *icon, const char *what)
 {
   lv_obj_update_layout(lv_screen_active());
-  lv_obj_t *o = find_icon_src(lv_screen_active(), a, b);
+  lv_obj_t *o = find_icon_src(lv_screen_active(), icon);
   if (!o) {
     fprintf(stderr, "no %s on the screen\n", what);
     exit(1);
@@ -588,8 +581,8 @@ static lv_point_t icon_src(const lv_image_dsc_t *a, const lv_image_dsc_t *b, con
   lv_obj_get_coords(o, &area);
   return {(area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2};
 }
-#define SPOOL icon_src(&icon_spool, &icon_spool_x133, "spool")
-#define WRENCH icon_src(&icon_wrench, &icon_wrench_x133, "wrench")
+#define SPOOL icon_src(&icon_spool, "spool")
+#define WRENCH icon_src(&icon_wrench, "wrench")
 
 // The middle of that button. Stops the run when the screen has no such button: the
 // screenshots would be of something else than their names say.
@@ -690,7 +683,6 @@ static int run_shots(const std::string &dir)
   snprintf(one.printers[0].name, sizeof(one.printers[0].name), "X1C");
   snprintf(one.printers[0].model, sizeof(one.printers[0].model), "Bambu Lab X1 Carbon");
   ui_set_roster(one);
-#if defined(SCREEN_H) && SCREEN_H == 272
   // Home is the first screen on this UI. Capture it, then leave it so the status tour
   // still photographs the printer page.
   Roster homeRoster;
@@ -774,7 +766,6 @@ static int run_shots(const std::string &dir)
   panel_select_printer(1);
   ui_set_roster(one);
   ui_redraw_soon();
-#endif
   for (int i = 0; i < scenarioCount; i++) {
     cur = scenarios[i].make();
     cur.seq = i + 1;
@@ -1102,9 +1093,7 @@ static int run_shots(const std::string &dir)
   card(5, "P1P", "Bambu Lab P1P", 0, 0, PrinterPill::Error);
   card(6, "A1", "Bambu Lab A1", 0, 0, PrinterPill::Idle);
   ui_set_roster(printers);
-#if defined(SCREEN_H) && SCREEN_H == 272
   printers_open();
-#endif
   ui_update(cur);
   lv_timer_handler();
   lv_refr_now(disp);
@@ -1127,7 +1116,7 @@ static int run_shots(const std::string &dir)
 // ---------------------------------------------------------------- the demo
 
 // A tour of the panel, as a film: the screen, a finger where it touches, the LED on the back
-// and a line saying what is going on. Written as raw RGB frames; tools/demo.sh has the rest.
+// and a line saying what is going on. Written as raw RGB frames.
 static const int DEMO_FPS = 20;
 static const int DEMO_MARGIN = 12; // around the screen, so its edge shows
 static const int DEMO_CAPTION_H = 52; // three lines of the caption
@@ -1340,9 +1329,9 @@ static int run_demo(const std::string &dir)
   cur.more[0].seconds = 2 * 3600 + 5 * 60;
   caption("One panel per printer. A job waits in Bambuddy's queue.");
   spin(2400);
-  caption("Hold to start it. A stray touch can't start or stop a print.");
+  caption("Hold Start. A stray touch can't start or stop a print.");
   spin(900);
-  demo_hold(button("Hold to start"));
+  demo_hold(button("Start"));
   spin(1200);
 
   // The printer takes it up; then the print, in fast motion.
@@ -1391,9 +1380,9 @@ static int run_demo(const std::string &dir)
   spin(2500);
   demo_tap(icon_button(2, "thumbs up"));
   spin(1200);
-  caption("Hold after removing the print. Bambuddy can then schedule another job.");
+  caption("Hold Clear plate after removing the print. Bambuddy can then schedule another job.");
   spin(1800);
-  demo_hold(button("plate is clear"));
+  demo_hold(button("Clear plate"));
   spin(1000);
   cur.totalLayers = 203;
   cur.nozzle = 220;
@@ -1598,24 +1587,7 @@ static void live_poll()
     if (!liveRoster.known && savedPrinterId <= 0) return; // ask again on the next poll
     listed = liveRoster.known;
     liveDiscover = false;
-    int count = liveRoster.known ? liveRoster.count : 0;
-#if defined(SCREEN_H) && SCREEN_H == 272
     liveFleet = true; // Home keeps the fleet counts until a printer is opened
-    (void)count;
-#else
-    if (count > 1) {
-      liveFleet = true; // the screen opens the list once it sees this roster
-    } else {
-      liveFleet = false;
-      int id = count == 1 ? liveRoster.printers[0].id : savedPrinterId;
-      if (id > 0 && id != poller.printerId) reset_live_printer(id);
-      else if (id > 0) {
-        poller.printerId = id;
-        cur.printerId = id;
-      }
-      liveNamesAt = millis();
-    }
-#endif
   }
 
   if (liveFleet) {
@@ -1635,7 +1607,6 @@ static int run_window()
 
   if (live) ui_message("Connecting", "Asking Bambuddy...");
   else load_scenario(0);
-#if defined(SCREEN_H) && SCREEN_H == 272
   if (!live) {
     Roster home;
     home.attempted = home.known = true;
@@ -1650,7 +1621,6 @@ static int run_window()
     }
     ui_set_roster(home);
   }
-#endif
 
   uint32_t lastPoll = 0;
   for (;;) {
@@ -1685,10 +1655,8 @@ int main(int argc, char **argv)
     else if (a == "--shots" && i + 1 < argc) shots = argv[++i];
     else if (a == "--web" && i + 1 < argc) web = argv[++i];
     else if (a == "--demo" && i + 1 < argc) demo = argv[++i];
-    else if (a == "--size" && i + 1 < argc && sscanf(argv[i + 1], "%dx%d", &screenW, &screenH) == 2 &&
-             screenW >= 160 && screenW <= 1920 && screenH >= 120 && screenH <= 1080) i++;
     else {
-      fprintf(stderr, "usage: %s [--live | --shots <dir> | --web <dir> | --demo <dir>] [--size <W>x<H>]\n", argv[0]);
+      fprintf(stderr, "usage: %s [--live | --shots <dir> | --web <dir> | --demo <dir>]\n", argv[0]);
       return 2;
     }
   }

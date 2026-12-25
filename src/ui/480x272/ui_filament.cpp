@@ -1,12 +1,11 @@
 // 480x272 filament screens. Shared behaviour stays in ui/core and ui/logic.
-// Pixel layout for this screen lives here so another size can be added beside it.
 // The filament screens: the printer's slots with the inventory spool Bambuddy has in each, a
 // list of the inventory's spools to put one in a slot, and a grid of the inventory's materials
 // to choose which spools the list shows. Opened by the spool in the status screen's header. Made when opened and taken away when closed, as the maintenance screen is.
 #include "icons.h"
 #include "ui.h"
-#include "ui_internal.h"
-#include "ui_logic.h"
+#include "ui/480x272/ui_internal.h"
+#include "ui/logic/ui_logic.h"
 
 #include <cstring>
 #include <initializer_list>
@@ -142,28 +141,23 @@ void filament_create(lv_obj_t *header)
 {
   // The spool: opens the filament screen. Small, so it takes taps from a little around it too.
   ui_button_create(btnOpen, header, open_fire);
-  lv_obj_set_size(btnOpen.btn, px(HEADER_ICON_W), px(HEADER_ICON_H));
+  lv_obj_set_size(btnOpen.btn, print_px(40), print_px(40));
   lv_obj_set_ext_click_area(btnOpen.btn, px(HEADER_ICON_REACH));
   lv_obj_add_flag(btnOpen.label, LV_OBJ_FLAG_HIDDEN); // an icon instead of words
-  spoolImg = ui_icon(btnOpen.btn, ICON(icon_spool), C_TEXT);
+  spoolImg = ui_icon(btnOpen.btn, &icon_spool, C_TEXT);
   lv_obj_center(spoolImg);
   lv_obj_add_flag(btnOpen.btn, LV_OBJ_FLAG_HIDDEN);
+  filament_print_chrome();
 }
 
-void filament_print_chrome(bool on)
+void filament_print_chrome()
 {
   if (!btnOpen.btn) return;
-  if (on) {
-    lv_obj_set_size(btnOpen.btn, print_px(40), print_px(40));
-    lv_obj_set_style_radius(btnOpen.btn, print_px(10), 0);
-    lv_obj_set_style_bg_color(btnOpen.btn, lv_color_hex(C_PRINT_CARD), 0);
-    lv_obj_set_style_border_width(btnOpen.btn, print_px(2), 0);
-    lv_obj_set_style_border_color(btnOpen.btn, lv_color_hex(C_PRINT_LINE), 0);
-  } else {
-    lv_obj_set_size(btnOpen.btn, px(HEADER_ICON_W), px(HEADER_ICON_H));
-    lv_obj_set_style_radius(btnOpen.btn, px(6), 0);
-    lv_obj_set_style_border_width(btnOpen.btn, 0, 0);
-  }
+  lv_obj_set_size(btnOpen.btn, print_px(40), print_px(40));
+  lv_obj_set_style_radius(btnOpen.btn, print_px(10), 0);
+  lv_obj_set_style_bg_color(btnOpen.btn, lv_color_hex(C_PRINT_CARD), 0);
+  lv_obj_set_style_border_width(btnOpen.btn, print_px(2), 0);
+  lv_obj_set_style_border_color(btnOpen.btn, lv_color_hex(C_PRINT_LINE), 0);
   lv_obj_center(spoolImg);
 }
 

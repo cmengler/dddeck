@@ -230,6 +230,4 @@ void panel_cycle_tap()
   cycleAt = (cycleAt + 1) % makerCount;
   cycleSeq++;
 }
-
-bool panel_cycle_active() { return true; }
 #endif

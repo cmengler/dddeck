@@ -1,7 +1,7 @@
 #include "notice.h"
 #include "backlight.h"
 #include "session.h"
-#include "ui_internal.h"
+#include "ui/480x272/ui_internal.h"
 
 #include <cstdio>
 

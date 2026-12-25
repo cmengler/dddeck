@@ -1,5 +1,4 @@
-// Screen, touch, backlight and status LED, whatever the board. The board's own parts are
-// behind src/drivers/.
+// Screen, touch and backlight. The board's own parts are behind src/drivers/.
 #pragma once
 #include <Arduino.h>
 #include "touch_cal.h"
@@ -8,7 +7,7 @@ void display_begin();              // starts the panel, touch and LVGL
 void display_loop();               // call often from loop(); runs LVGL
 bool display_touched();            // true while a finger is on the screen
 void display_brightness(uint8_t percent);
-void display_led(bool r, bool g, bool b); // does nothing on a board without one
+void display_led(bool r, bool g, bool b); // no-op on the JC4827; the simulator draws a debug LED
 
 // Resistive touch only; a board with capacitive touch never calibrates.
 bool display_needs_calibration();

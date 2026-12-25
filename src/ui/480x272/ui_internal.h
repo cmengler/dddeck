@@ -1,9 +1,8 @@
 // Shared between the 480x272 screens. Not for use outside the UI.
-// A later screen size gets its own ui_internal.h in src/ui/<WxH>/; the build links one.
 #pragma once
 #include <lvgl.h>
 #include "bambuddy.h"
-#include "ui_logic.h"
+#include "ui/logic/ui_logic.h"
 #include "ui/core/theme.h"
 #include "ui/core/session.h"
 #include "ui/core/widgets.h"
@@ -13,10 +12,8 @@
 #include "ui/core/backlight.h"
 
 static const int TARGET = 46;         // the least height of anything to press
-// The icons in the status screen's header (spool, wrench): small to look at, and taking
-// touches from REACH around them, which makes them TARGET tall. HEADER_GAP keeps the reach
-// of two neighbours from overlapping.
-static const int HEADER_ICON_W = 40, HEADER_ICON_H = 34, HEADER_ICON_REACH = 6, HEADER_GAP = 13;
+// Header icons take touches from REACH around them.
+static const int HEADER_ICON_REACH = 6;
 
 // ---- sizes (ui_layout.cpp)
 //
@@ -43,13 +40,13 @@ void filament_drop();  // the same, at once: safe from ui_update, not from one o
 bool filament_tick();  // call often; true when the screen should be drawn again
 void filament_draw(const Snapshot &s);
 void filament_draw_badge(const Snapshot &s);
-void filament_print_chrome(bool on); // the wide printing header: 40px outlined spool
+void filament_print_chrome(); // 40px outlined spool
 
 // ---- printer list (ui_printers.cpp)
 void printers_create(lv_obj_t *header); // the back arrow in the status header
 void printers_note(int printerId);      // the printer on screen, outlined when the list returns
 void printers_set_back(bool on);        // the status header's arrow, when there is a list to return to
-void printers_print_chrome(bool on);    // the wide printing header: 44x40 outlined back
+void printers_print_chrome();           // 44x40 outlined back
 void printers_set(const Roster &r);
 void printers_open();
 void printers_close();
@@ -66,4 +63,4 @@ void tasks_drop();  // the same, at once: safe from ui_update, not from one of i
 bool tasks_idle_timeout(); // closes the screen after a while untouched; true when it did
 void tasks_draw(const Snapshot &s);
 void tasks_draw_badge(const Snapshot &s);
-void tasks_print_chrome(bool on); // the wide printing header: 40px amber wrench and count
+void tasks_print_chrome(); // 40px amber wrench and count

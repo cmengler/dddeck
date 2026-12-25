@@ -4,7 +4,7 @@
 #include "ui_panel.h"
 #include "fonts.h"
 #include "icons.h"
-#include "ui_internal.h"
+#include "ui/480x272/ui_internal.h"
 
 #include <cstdio>
 #include <cstring>
@@ -29,7 +29,7 @@ static lv_obj_t *fullBox, *fullCircle, *imgFull, *lblFullTitle, *lblFullBody;
 static UiButton btnSettings;
 static lv_obj_t *imgSettings;
 
-static bool built = false, showing = false;
+static bool built = false;
 static int errorShown = 0;
 static Action actions[MAX_ACTIONS];
 static int actionCount = 0;
@@ -422,14 +422,11 @@ void panel_create(lv_obj_t *mainBox)
 
 void panel_hide()
 {
-  showing = false;
   if (root) ui_show(root, false);
   if (btnRow) ui_show(btnRow, false);
   if (verdictRow) ui_show(verdictRow, false);
   if (fullBox) ui_show(fullBox, false);
 }
-
-bool panel_showing() { return showing; }
 
 void panel_set_options(ViewOptions *o) { panelOptions = o; }
 
@@ -539,7 +536,6 @@ static void layout_message(int cardH, int y)
 void panel_draw(PanelView v, const Snapshot &s)
 {
   if (!built) return;
-  showing = true;
   bool locked = panel_buttons_locked(s);
   bool full = v == PanelView::Offline || v == PanelView::CheckSettings;
   ui_show(fullBox, full);
@@ -693,5 +689,3 @@ void panel_draw(PanelView v, const Snapshot &s)
 
   haveLast = true;
 }
-
-void panel_error_cycle() { errorShown++; }

@@ -1,12 +1,12 @@
 // 480x272 Assign spool. One tree, built once; scans only rewrite labels and colours.
-#include "ui_assign.h"
+#include "ui/480x272/ui_assign.h"
 #include "fonts.h"
 #include "icons.h"
 #include "nfc.h"
 #include "ui.h"
 #include "ui_home.h"
-#include "ui_internal.h"
-#include "ui_logic.h"
+#include "ui/480x272/ui_internal.h"
+#include "ui/logic/ui_logic.h"
 
 #include <cstdio>
 #include <cstring>

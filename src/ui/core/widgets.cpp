@@ -1,4 +1,4 @@
-#include "ui_internal.h"
+#include "ui/480x272/ui_internal.h"
 
 static int line_height(const lv_font_t *f) { return lv_font_get_line_height(f); }
 

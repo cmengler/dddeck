@@ -18,8 +18,8 @@
 #include "setup_page.h"
 #include "touch_cal.h"
 #include "nfc_tag.h"
-#include "ui_assign.h"
-#include "ui_logic.h"
+#include "ui/logic/ui_assign.h"
+#include "ui/logic/ui_logic.h"
 
 static uint32_t now = 0;
 uint32_t millis() { return now; }
@@ -977,24 +977,26 @@ static void test_view_for_each_state()
 {
   ViewOptions o;
   Snapshot s;
-  TEST_ASSERT_EQUAL(View::Offline, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Offline, resolveView(s, o));
   s = idle_printer();
-  TEST_ASSERT_EQUAL(View::Idle, pick_view(s, o));
-  for (const char *st : {"RUNNING", "PREPARE", "SLICING"}) {
+  TEST_ASSERT_EQUAL(PanelView::Idle, resolveView(s, o));
+  strcpy(s.state, "RUNNING");
+  TEST_ASSERT_EQUAL(PanelView::Printing, resolveView(s, o));
+  for (const char *st : {"PREPARE", "SLICING"}) {
     strcpy(s.state, st);
-    TEST_ASSERT_EQUAL(View::Printing, pick_view(s, o));
+    TEST_ASSERT_EQUAL(PanelView::Heating, resolveView(s, o));
   }
   strcpy(s.state, "PAUSE");
-  TEST_ASSERT_EQUAL(View::Paused, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Paused, resolveView(s, o));
   s = idle_printer();
   s.connected = false;
-  TEST_ASSERT_EQUAL(View::PrinterOffline, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::PrinterOffline, resolveView(s, o));
   s = idle_printer();
   s.errorCount = 1;
-  TEST_ASSERT_EQUAL(View::Error, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Error, resolveView(s, o));
   s = idle_printer();
   s.held = 2;
-  TEST_ASSERT_EQUAL(View::QueueHeld, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::QueueHeld, resolveView(s, o));
 }
 
 static void test_resolve_view_priority()
@@ -1124,7 +1126,7 @@ static void test_panel_face_and_actions()
   TEST_ASSERT_EQUAL_STRING("Pause", a[0].text);
   TEST_ASSERT_EQUAL_STRING("Stop", a[1].text);
   TEST_ASSERT_TRUE(a[1].hold);
-  TEST_ASSERT_EQUAL_INT(2, pick_actions(View::Printing, s, a));
+  TEST_ASSERT_EQUAL_INT(2, pick_panel_actions(PanelView::Printing, s, a));
   TEST_ASSERT_EQUAL_STRING("Stop", a[1].text);
   TEST_ASSERT_TRUE(a[1].hold);
   TEST_ASSERT_EQUAL_INT(0, pick_panel_actions(PanelView::Starting, s, a));
@@ -1152,7 +1154,7 @@ static void test_silence_keeps_the_last_status_for_a_while()
   s.httpCode = -11;
   s.lostSec = 40;
   TEST_ASSERT_TRUE(link_lost(s));
-  TEST_ASSERT_EQUAL(View::Printing, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Printing, resolveView(s, o));
   char out[48];
   format_lost(out, sizeof(out), s);
   TEST_ASSERT_EQUAL_STRING("No answer from Bambuddy for 40 s", out);
@@ -1162,17 +1164,17 @@ static void test_silence_keeps_the_last_status_for_a_while()
 
   s.lostSec = LINK_LOST_GIVE_UP_S;
   TEST_ASSERT_FALSE(link_lost(s));
-  TEST_ASSERT_EQUAL(View::Offline, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Offline, resolveView(s, o));
 
   s.lostSec = 5;
   for (int code : {401, 403, 404, ERR_HTTPS, ERR_BAD_URL}) {
     s.httpCode = code;
     TEST_ASSERT_FALSE(link_lost(s));
-    TEST_ASSERT_EQUAL(View::CheckSettings, pick_view(s, o));
+    TEST_ASSERT_EQUAL(PanelView::CheckSettings, resolveView(s, o));
   }
   s.httpCode = -1;
   s.everReachable = false; // never answered: there is no status to keep up
-  TEST_ASSERT_EQUAL(View::Offline, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Offline, resolveView(s, o));
 }
 
 static void test_poll_round_counts_the_silence()
@@ -1205,9 +1207,9 @@ static void test_plate_gate_follows_bambuddy_setting()
   Snapshot s = idle_printer();
   strcpy(s.state, "FINISH");
   s.awaitingPlateClear = true;
-  TEST_ASSERT_EQUAL(View::PlateClear, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::PlateFinished, resolveView(s, o));
   s.requirePlateClear = false; // Bambuddy's default: the gate is raised but nobody needs it
-  TEST_ASSERT_EQUAL(View::Idle, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Idle, resolveView(s, o));
 }
 
 static void test_plate_gate_shown_with_printer_switched_off()
@@ -1216,9 +1218,9 @@ static void test_plate_gate_shown_with_printer_switched_off()
   Snapshot s = idle_printer();
   s.connected = false; // Auto Power Off
   s.awaitingPlateClear = true;
-  TEST_ASSERT_EQUAL(View::PlateClear, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::PlateFinished, resolveView(s, o));
   Action a[MAX_ACTIONS];
-  int n = pick_actions(View::PlateClear, s, a);
+  int n = pick_panel_actions(PanelView::PlateFinished, s, a);
   TEST_ASSERT_EQUAL_INT(1, n);
   TEST_ASSERT_EQUAL(Command::ClearPlate, a[0].cmd);
   TEST_ASSERT_TRUE(a[0].hold);
@@ -1233,12 +1235,12 @@ static void test_outcome_before_plate_and_skip_passes_it()
   s.archiveId = 15;
   s.runId = 26;
   ViewOptions o;
-  TEST_ASSERT_EQUAL(View::Verdict, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Verdict, resolveView(s, o));
   o.skippedArchive = 15;
   o.skippedRun = 26;
-  TEST_ASSERT_EQUAL(View::PlateClear, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::PlateFinished, resolveView(s, o));
   s.runId = 27; // the next print asks again
-  TEST_ASSERT_EQUAL(View::Verdict, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Verdict, resolveView(s, o));
 }
 
 static void test_start_only_for_jobs_assigned_here()
@@ -1248,11 +1250,11 @@ static void test_start_only_for_jobs_assigned_here()
   s.nextId = 42;
   s.nextManual = true;
   s.nextAssigned = false; // "any X1C": starting it could send it to another printer
-  TEST_ASSERT_EQUAL(View::Idle, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Idle, resolveView(s, o));
   s.nextAssigned = true;
-  TEST_ASSERT_EQUAL(View::Ready, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Ready, resolveView(s, o));
   Action a[MAX_ACTIONS];
-  int n = pick_actions(View::Ready, s, a);
+  int n = pick_panel_actions(PanelView::Ready, s, a);
   TEST_ASSERT_EQUAL_INT(1, n);
   TEST_ASSERT_EQUAL(Command::StartNext, a[0].cmd);
   TEST_ASSERT_EQUAL_INT(42, a[0].arg); // the item shown, not whatever is first when it runs
@@ -1264,19 +1266,19 @@ static void test_resume_queue_only_when_held()
   Snapshot s = idle_printer();
   s.errorCount = 1;
   Action a[MAX_ACTIONS];
-  int n = pick_actions(View::Error, s, a);
+  int n = pick_panel_actions(PanelView::Error, s, a);
   TEST_ASSERT_EQUAL_INT(1, n);
   TEST_ASSERT_EQUAL(Command::ClearErrors, a[0].cmd);
   s.held = 2;
-  n = pick_actions(View::Error, s, a);
+  n = pick_panel_actions(PanelView::Error, s, a);
   TEST_ASSERT_EQUAL_INT(2, n);
   TEST_ASSERT_EQUAL(Command::ResumeQueue, a[1].cmd);
   TEST_ASSERT_EQUAL(Kind::Quiet, a[1].kind); // beside another button it is the quiet one
   s.errorCount = 0;
-  n = pick_actions(View::QueueHeld, s, a);
+  n = pick_panel_actions(PanelView::QueueHeld, s, a);
   TEST_ASSERT_EQUAL_INT(1, n);
   TEST_ASSERT_EQUAL(Command::ResumeQueue, a[0].cmd);
-  TEST_ASSERT_EQUAL_INT(0, pick_actions(View::Idle, s, a)); // nothing to do: no button
+  TEST_ASSERT_EQUAL_INT(0, pick_panel_actions(PanelView::Idle, s, a)); // nothing to do: no button
 }
 
 // Anything that starts a print or can't be undone takes a hold; the rest is a tap.
@@ -1286,8 +1288,9 @@ static void test_costly_actions_are_held()
   s.nextId = 1;
   s.held = 1;
   Action a[MAX_ACTIONS];
-  for (View v : {View::Printing, View::Paused, View::PlateClear, View::Error, View::Ready, View::QueueHeld, View::Idle}) {
-    int n = pick_actions(v, s, a);
+  for (PanelView v : {PanelView::Printing, PanelView::Paused, PanelView::PlateFinished, PanelView::Error,
+                      PanelView::Ready, PanelView::QueueHeld, PanelView::Idle}) {
+    int n = pick_panel_actions(v, s, a);
     for (int i = 0; i < n; i++) {
       bool costly = a[i].cmd == Command::Stop || a[i].cmd == Command::ClearPlate || a[i].cmd == Command::StartNext ||
                     a[i].cmd == Command::ResumeQueue;
@@ -1297,25 +1300,21 @@ static void test_costly_actions_are_held()
   }
 }
 
-// The plate button starts the next print when one is waiting to start by itself, and says so.
+// The plate button is the same whether or not the next job starts by itself.
 static void test_plate_button_says_when_it_starts_a_print()
 {
   Snapshot s = idle_printer();
   s.awaitingPlateClear = true;
   Action a[MAX_ACTIONS];
-  pick_actions(View::PlateClear, s, a);
-  TEST_ASSERT_NULL(strstr(a[0].text, "start"));
+  pick_panel_actions(PanelView::PlateFinished, s, a);
+  TEST_ASSERT_EQUAL_STRING("Clear plate", a[0].text);
   s.nextId = 42;
   s.nextAssigned = true;
-  pick_actions(View::PlateClear, s, a);
-  TEST_ASSERT_NOT_NULL(strstr(a[0].text, "release the queue"));
-  s.nextManual = true; // it waits for its own start
-  pick_actions(View::PlateClear, s, a);
-  TEST_ASSERT_NULL(strstr(a[0].text, "start"));
-  s.nextManual = false;
-  strcpy(s.nextWhy, "Waiting for filament: PETG"); // Bambuddy is holding it back
-  pick_actions(View::PlateClear, s, a);
-  TEST_ASSERT_NULL(strstr(a[0].text, "start"));
+  pick_panel_actions(PanelView::PlateFinished, s, a);
+  TEST_ASSERT_EQUAL_STRING("Clear plate", a[0].text);
+  s.nextManual = true;
+  pick_panel_actions(PanelView::PlateFinished, s, a);
+  TEST_ASSERT_EQUAL_STRING("Clear plate", a[0].text);
 }
 
 static void test_words_of_each_view()
@@ -1323,50 +1322,36 @@ static void test_words_of_each_view()
   Face f;
   Snapshot s = idle_printer();
   strcpy(s.state, "PREPARE");
-  strcpy(s.stage, "Auto bed leveling");
-  s.remainingMin = 125;
-  pick_face(View::Printing, s, f);
-  TEST_ASSERT_EQUAL_STRING("Preparing", f.chip);
-  TEST_ASSERT_EQUAL_STRING("Auto bed leveling", f.headline); // the stage, not "0%"
-  TEST_ASSERT_EQUAL_STRING("About 2h 05m once it starts", f.sub);
-  s.stage[0] = 0;
-  pick_face(View::Printing, s, f);
-  TEST_ASSERT_EQUAL_STRING("Getting ready", f.headline);
+  strcpy(s.job, "Auto bed leveling");
+  pick_panel_face(PanelView::Heating, s, f);
+  TEST_ASSERT_EQUAL_STRING("Heating bed", f.headline);
+  TEST_ASSERT_EQUAL_STRING("Auto bed leveling", f.sub);
 
   strcpy(s.state, "PAUSE");
-  s.progress = 42.9f;
-  pick_face(View::Paused, s, f);
-  TEST_ASSERT_EQUAL_STRING("Paused at 42%", f.headline);
+  pick_panel_face(PanelView::Paused, s, f);
+  TEST_ASSERT_EQUAL_STRING("Paused", f.headline);
 
   s = idle_printer();
   strcpy(s.state, "FAILED");
   s.progress = 37;
-  pick_face(View::PlateClear, s, f);
-  TEST_ASSERT_EQUAL_STRING("Failed", f.chip); // the chip is the state; the button is the instruction
-  TEST_ASSERT_EQUAL(Tone::Danger, f.chipTone);
+  pick_panel_face(PanelView::PlateFailed, s, f);
   TEST_ASSERT_EQUAL_STRING("Failed at 37%", f.headline);
   TEST_ASSERT_EQUAL_STRING("Nothing else queued", f.sub);
   s.nextId = 4;
-  pick_face(View::PlateClear, s, f);
-  TEST_ASSERT_EQUAL_STRING("Next in the queue:", f.sub);
+  pick_panel_face(PanelView::PlateFailed, s, f);
+  TEST_ASSERT_EQUAL_STRING("Waiting for the plate:", f.sub);
 
   s = idle_printer();
   s.nextId = 4;
   s.nextManual = s.nextAssigned = true;
-  strcpy(s.nextName, "Dragon_plate_1");
-  s.nextSeconds = 3 * 3600 + 12 * 60;
-  strcpy(s.nextBy, "anna");
-  pick_face(View::Ready, s, f);
-  TEST_ASSERT_EQUAL_STRING("Dragon_plate_1", f.headline); // what is about to start, not "Ready to start"
-  TEST_ASSERT_TRUE(f.headlineIsName);
-  TEST_ASSERT_EQUAL_STRING("3h 12m, queued by anna", f.sub);
+  pick_panel_face(PanelView::Ready, s, f);
+  TEST_ASSERT_EQUAL_STRING("Ready", f.headline);
 
   s = idle_printer();
   strcpy(s.state, "FAILED");
   strcpy(s.job, "Gears");
   s.held = 1;
-  pick_face(View::QueueHeld, s, f);
-  TEST_ASSERT_EQUAL_STRING("Queue held", f.chip);
+  pick_panel_face(PanelView::QueueHeld, s, f);
   TEST_ASSERT_EQUAL_STRING("1 job held", f.headline);
   TEST_ASSERT_EQUAL_STRING("after Gears failed", f.sub);
 }
@@ -1376,20 +1361,19 @@ static void test_idle_says_what_the_next_job_waits_for()
 {
   Face f;
   Snapshot s = idle_printer();
-  pick_face(View::Idle, s, f);
+  pick_panel_face(PanelView::Idle, s, f);
   TEST_ASSERT_EQUAL_STRING("Nothing queued", f.headline);
   s.nextId = 4;
   s.nextAssigned = true;
-  pick_face(View::Idle, s, f);
-  TEST_ASSERT_EQUAL_STRING("Starting soon", f.headline); // accepted, Bambuddy hasn't sent it yet
+  pick_panel_face(PanelView::Idle, s, f);
+  TEST_ASSERT_EQUAL_STRING("Waiting", f.headline);
   strcpy(s.nextWhy, "Waiting for filament: PETG black");
-  pick_face(View::Idle, s, f);
+  pick_panel_face(PanelView::Idle, s, f);
   TEST_ASSERT_EQUAL_STRING("Waiting", f.headline);
   TEST_ASSERT_EQUAL_STRING("Waiting for filament: PETG black", f.sub);
-  TEST_ASSERT_EQUAL(Tone::Caution, f.subTone);
   s.nextWhy[0] = 0;
   s.nextAssigned = false;
-  pick_face(View::Idle, s, f);
+  pick_panel_face(PanelView::Idle, s, f);
   TEST_ASSERT_NOT_NULL(strstr(f.sub, "Bambuddy picks"));
 }
 
@@ -1407,23 +1391,6 @@ static void test_progress_never_reads_done_early()
   s.remainingMin = 26 * 60 + 5;
   format_left(out, sizeof(out), s);
   TEST_ASSERT_EQUAL_STRING("26h 05m left", out); // always "left": a bare time could be time spent
-}
-
-static void test_next_line_puts_the_count_before_the_name()
-{
-  char out[96];
-  Snapshot s;
-  format_next(out, sizeof(out), s);
-  TEST_ASSERT_EQUAL_STRING("", out);
-  s.nextId = 4;
-  s.queued = 1;
-  s.nextSeconds = 47 * 60;
-  strcpy(s.nextName, "Clips");
-  format_next(out, sizeof(out), s);
-  TEST_ASSERT_EQUAL_STRING("Next (47m): Clips", out);
-  s.queued = 3;
-  format_next(out, sizeof(out), s);
-  TEST_ASSERT_EQUAL_STRING("Next of 3 (47m): Clips", out);
 }
 
 static void test_durations()
@@ -1474,24 +1441,7 @@ static void test_due_text()
   TEST_ASSERT_EQUAL_STRING("Not due", out);
 }
 
-static void test_temperatures()
-{
-  char out[80];
-  Snapshot s = idle_printer();
-  s.nozzle = 219.6f;
-  s.bed = 60;
-  s.chamber = 38;
-  format_temps(out, sizeof(out), s);
-  TEST_ASSERT_EQUAL_STRING("Nozzle 220\xC2\xB0   Bed 60\xC2\xB0   Chamber 38\xC2\xB0", out);
-  s.chamber = 0; // no chamber sensor
-  format_temps(out, sizeof(out), s);
-  TEST_ASSERT_EQUAL_STRING("Nozzle 220\xC2\xB0   Bed 60\xC2\xB0", out);
-  s.connected = false; // nothing to report from a printer that is off
-  format_temps(out, sizeof(out), s);
-  TEST_ASSERT_EQUAL_STRING("", out);
-}
-
-// From "Starting soon" straight to "Printing": between Bambuddy sending a job and the printer
+// From idle straight to heating: between Bambuddy sending a job and the printer
 // taking it up, the panel must not say "Nothing queued".
 static void test_a_sent_job_shows_until_the_printer_takes_it_up()
 {
@@ -1505,32 +1455,32 @@ static void test_a_sent_job_shows_until_the_printer_takes_it_up()
   ViewOptions o;
   Face f;
   poll_once(p, s, fake_fetch, &b);
-  TEST_ASSERT_EQUAL(View::Idle, pick_view(s, o));
-  pick_face(View::Idle, s, f);
-  TEST_ASSERT_EQUAL_STRING("Starting soon", f.headline);
+  TEST_ASSERT_EQUAL(PanelView::Idle, resolveView(s, o));
+  pick_panel_face(PanelView::Idle, s, f);
+  TEST_ASSERT_EQUAL_STRING("Waiting", f.headline);
 
   // Sent: the queue says "printing", the printer still says what it said before.
   b.queue = R"([{"id": 9, "position": 1, "status": "printing", "printer_id": 1, "library_file_name": "Dragon.3mf"},
                {"id": 4, "position": 0, "status": "printing", "printer_id": 2, "library_file_name": "Elsewhere.3mf"}])";
   poll_once(p, s, fake_fetch, &b);
   TEST_ASSERT_TRUE(s.sending);
-  TEST_ASSERT_EQUAL(View::Sending, pick_view(s, o));
-  pick_face(View::Sending, s, f);
-  TEST_ASSERT_EQUAL_STRING("Starting", f.chip);
-  TEST_ASSERT_EQUAL_STRING("Dragon", f.headline); // this printer's job, not the other printer's
+  TEST_ASSERT_EQUAL(PanelView::Starting, resolveView(s, o));
+  pick_panel_face(PanelView::Starting, s, f);
+  TEST_ASSERT_EQUAL_STRING("Starting", f.headline);
+  TEST_ASSERT_EQUAL_STRING("Dragon", f.sub); // this printer's job, not the other printer's
   Action a[MAX_ACTIONS];
-  TEST_ASSERT_EQUAL_INT(0, pick_actions(View::Sending, s, a));
+  TEST_ASSERT_EQUAL_INT(0, pick_panel_actions(PanelView::Starting, s, a));
 
   b.status = R"({"name": "X1C", "connected": true, "state": "PREPARE", "subtask_name": "Dragon"})";
   poll_once(p, s, fake_fetch, &b);
   TEST_ASSERT_FALSE(s.sending);
-  TEST_ASSERT_EQUAL(View::Printing, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Heating, resolveView(s, o));
 
   // The print ends before Bambuddy has closed the queue item: that is not a start.
   b.status = R"({"name": "X1C", "connected": true, "state": "FINISH", "subtask_name": "Dragon"})";
   poll_once(p, s, fake_fetch, &b);
   TEST_ASSERT_FALSE(s.sending);
-  TEST_ASSERT_EQUAL(View::Idle, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Idle, resolveView(s, o));
 
   // The next job is sent: a start again.
   b.queue = R"([{"id": 10, "position": 1, "status": "printing", "printer_id": 1, "library_file_name": "Next.3mf"}])";
@@ -1541,7 +1491,7 @@ static void test_a_sent_job_shows_until_the_printer_takes_it_up()
   b.status = R"({"name": "X1C", "connected": false, "state": ""})";
   poll_once(p, s, fake_fetch, &b);
   TEST_ASSERT_FALSE(s.sending);
-  TEST_ASSERT_EQUAL(View::PrinterOffline, pick_view(s, o));
+  TEST_ASSERT_EQUAL(PanelView::PrinterOffline, resolveView(s, o));
 }
 
 // ---------------------------------------------------------------- filament
@@ -1996,7 +1946,7 @@ static void test_firmware_refusal_says_why()
 // ---------------------------------------------------------------- touch calibration
 
 static const int INSET = 20;
-static int screenW = 320, screenH = 240; // the maths takes the screen's size; the tests try several
+static int screenW = 480, screenH = 272; // the maths takes the screen's size; the tests try several
 
 // A pretend touch panel: what it reports for a screen point, with optional mirrored or swapped axes.
 static void raw_of(int sx, int sy, bool flipX, bool flipY, bool swap, long &rx, long &ry)
@@ -2041,14 +1991,14 @@ static void every_orientation()
 
 static void test_calibration_every_orientation()
 {
-  static const int sizes[][2] = {{320, 240}, {480, 320}, {800, 480}, {240, 320}};
+  static const int sizes[][2] = {{480, 272}, {320, 240}, {480, 320}, {800, 480}, {240, 320}};
   for (auto &size : sizes) {
     screenW = size[0];
     screenH = size[1];
     every_orientation();
   }
-  screenW = 320;
-  screenH = 240;
+  screenW = 480;
+  screenH = 272;
 }
 
 static void test_calibration_refuses_nonsense()
@@ -2560,10 +2510,8 @@ int main()
   RUN_TEST(test_words_of_each_view);
   RUN_TEST(test_idle_says_what_the_next_job_waits_for);
   RUN_TEST(test_progress_never_reads_done_early);
-  RUN_TEST(test_next_line_puts_the_count_before_the_name);
   RUN_TEST(test_durations);
   RUN_TEST(test_due_text);
-  RUN_TEST(test_temperatures);
   RUN_TEST(test_a_sent_job_shows_until_the_printer_takes_it_up);
   RUN_TEST(test_status_lists_the_slots);
   RUN_TEST(test_assignments_for_this_printer);

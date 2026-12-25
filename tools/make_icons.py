@@ -18,20 +18,9 @@ SAMPLES = 4    # supersampling per axis, for smooth edges
 CURVE_STEPS = 16
 
 ROOT = Path(__file__).resolve().parent.parent
-# Each icon is drawn once per screen scale a board has, so the panel never stretches one:
-# stretched bitmaps come out soft and stepped. Suffix in the code: pixels per unit.
-SCALES = {"": 1.0, "_x133": 4 / 3}  # 320x240, and 480x320 (boards/README.md)
-
-# name in the code: (file in tools/icons, size in units, square)
-ICONS = {
-    "icon_thumb_up": ("thumb_up.svg", 84),
-    "icon_thumb_down": ("thumb_down.svg", 84),
-    "icon_wrench": ("build.svg", 14),
-    "icon_spool": ("spool.svg", 20),
-}
 
 # Native 480x272 mockup pixels. One size only: this UI is not stretched.
-ICONS_NATIVE = {
+ICONS = {
     "icon_warn": ("warning.svg", 32),
     "icon_power": ("power.svg", 28),
     "icon_wifi_off": ("wifi_off.svg", 28),
@@ -43,6 +32,8 @@ ICONS_NATIVE = {
     "icon_thumb_down_sm": ("thumb_down.svg", 24),
     "icon_print": ("print.svg", 32),
     "icon_nfc": ("nfc.svg", 32),
+    "icon_wrench": ("build.svg", 18),
+    "icon_spool": ("spool.svg", 22),
 }
 
 TOKEN = re.compile(r"[MmLlHhVvCcSsAaZz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?")
@@ -305,12 +296,6 @@ def main():
         '#include "icons.h"\n'
     ]
     for name, (file, size) in ICONS.items():
-        view, polys, stroke = read_svg(ROOT / "tools" / "icons" / file)
-        for suffix, scale in SCALES.items():
-            px = round(size * scale)
-            rows = rasterise_stroke(view, polys, px, stroke) if stroke else rasterise(view, polys, px)
-            parts.append(c_array(name + suffix, rows))
-    for name, (file, size) in ICONS_NATIVE.items():
         view, polys, stroke = read_svg(ROOT / "tools" / "icons" / file)
         rows = rasterise_stroke(view, polys, size, stroke) if stroke else rasterise(view, polys, size)
         parts.append(c_array(name, rows))

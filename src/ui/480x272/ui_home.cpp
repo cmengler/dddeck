@@ -3,7 +3,7 @@
 #include "fonts.h"
 #include "icons.h"
 #include "ui.h"
-#include "ui_internal.h"
+#include "ui/480x272/ui_internal.h"
 
 #include <cstdio>
 #include <cstring>

@@ -3,7 +3,7 @@
 #include "session.h"
 #include "ui.h"
 #include "bambuddy_api.h"
-#include "ui_logic.h"
+#include "ui/logic/ui_logic.h"
 
 #include <Arduino.h>
 

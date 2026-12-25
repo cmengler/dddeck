@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 
-// Colours, by role (docs/ux-design.md). Every fill keeps C_TEXT at a contrast of 4.5:1 or more.
+// Colours, by role. Every fill keeps C_TEXT at a contrast of 4.5:1 or more.
 static const uint32_t C_BG = 0x101418, C_TEXT = 0xECEFF1, C_DIM = 0x90A4AE;
 // Disabled page and scroll carets. Darker than C_DIM so an unavailable arrow recedes.
 static const uint32_t C_CARET_OFF = 0x3A4658;

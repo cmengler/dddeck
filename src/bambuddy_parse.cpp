@@ -171,7 +171,7 @@ static uint32_t field_hash(const char *text, uint32_t hash = 2166136261u)
   return hash;
 }
 
-// One nozzle temperature for the screen. See docs/api.md.
+// One nozzle temperature for the screen.
 //
 // Only `nozzle` is a reading: use it. That covers a single-nozzle printer and an
 // H3C, where Bambuddy has already stored the hotend mounted on the toolhead in

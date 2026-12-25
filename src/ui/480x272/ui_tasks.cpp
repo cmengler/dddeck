@@ -1,13 +1,12 @@
 // 480x272 maintenance screen. Shared behaviour stays in ui/core and ui/logic.
-// Pixel layout for this screen lives here so another size can be added beside it.
 // The maintenance screen: the printer's maintenance tasks, most urgent first, four to a page,
 // and the wrench in the status screen's header that opens it. The gear on it opens the
 // panel's settings.
 #include "fonts.h"
 #include "icons.h"
 #include "ui.h"
-#include "ui_internal.h"
-#include "ui_logic.h"
+#include "ui/480x272/ui_internal.h"
+#include "ui/logic/ui_logic.h"
 
 #include <initializer_list>
 
@@ -16,9 +15,6 @@ static const uint32_t TASKS_IDLE_MS = 60000;  // then back to the status screen 
 static const int ROW_GAP = 2, BUTTON_W = 100; // units
 
 static lv_obj_t *maintBox, *wrenchImg, *lblTasksCount, *lblTitle, *lblPage, *lblNoTasks;
-// Warning wrench: orange ground, with the icon and the count in the panel's light text colour.
-static const uint32_t C_WRENCH_BG = 0xFF6900;
-static bool printChrome = false;
 static lv_obj_t *taskRow[TASK_ROWS], *lblTaskName[TASK_ROWS], *lblTaskDue[TASK_ROWS];
 static UiButton btnWrench, btnBack, btnGear, btnPrev, btnNext, btnDone[TASK_ROWS];
 static bool showing = false;
@@ -70,18 +66,21 @@ void tasks_create(lv_obj_t *screen, lv_obj_t *header)
 {
   // Wrench: opens the maintenance screen. Small, so it takes taps from a little around it too.
   ui_button_create(btnWrench, header, open_fire);
-  lv_obj_set_size(btnWrench.btn, px(HEADER_ICON_W), px(HEADER_ICON_H));
+  lv_obj_set_height(btnWrench.btn, print_px(40));
+  lv_obj_set_width(btnWrench.btn, LV_SIZE_CONTENT);
+  lv_obj_set_style_min_width(btnWrench.btn, print_px(40), 0);
   lv_obj_set_ext_click_area(btnWrench.btn, px(HEADER_ICON_REACH));
   lv_obj_set_flex_flow(btnWrench.btn, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(btnWrench.btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(btnWrench.btn, px(3), 0);
   lv_obj_add_flag(btnWrench.label, LV_OBJ_FLAG_HIDDEN); // an icon and a count instead of words
-  wrenchImg = ui_icon(btnWrench.btn, ICON(icon_wrench), C_TEXT);
+  wrenchImg = ui_icon(btnWrench.btn, &icon_wrench, C_TEXT);
   lblTasksCount = lv_label_create(btnWrench.btn);
   lv_obj_set_style_text_font(lblTasksCount, ui.tiny, 0);
   lv_obj_set_style_text_color(lblTasksCount, lv_color_hex(C_TEXT), 0);
   lv_label_set_text(lblTasksCount, "");
   lv_obj_add_flag(btnWrench.btn, LV_OBJ_FLAG_HIDDEN);
+  tasks_print_chrome();
   (void)screen;
 }
 
@@ -127,7 +126,7 @@ static void build()
     lv_obj_set_size(btnDone[row].btn, px(BUTTON_W), px(TARGET));
     lv_obj_align(btnDone[row].btn, LV_ALIGN_RIGHT_MID, 0, 0);
   }
-  lblNoTasks = ui_label(maintBox, ui.small, C_DIM, 10, (ui.uh - 240) / 2 + 120, W - 20);
+  lblNoTasks = ui_label(maintBox, ui.small, C_DIM, 10, 120, W - 20);
   lv_obj_set_style_text_align(lblNoTasks, LV_TEXT_ALIGN_CENTER, 0);
 
   // Grow the settings hold indicator across the bottom edge, clear of the finger on the gear.
@@ -230,34 +229,20 @@ void tasks_draw_badge(const Snapshot &s)
   if (n > 0) snprintf(buf, sizeof(buf), "%d", n);
   lv_label_set_text(lblTasksCount, buf);
   bool warn = n > 0;
-  lv_obj_set_style_bg_color(btnWrench.btn, lv_color_hex(warn ? C_WRENCH_BG : C_CHIP), 0);
-  lv_obj_set_style_border_width(btnWrench.btn, 0, 0);
   lv_obj_set_style_image_recolor(wrenchImg, lv_color_hex(C_TEXT), 0);
   lv_obj_set_style_text_color(lblTasksCount, lv_color_hex(C_TEXT), 0);
-  if (printChrome) {
-    lv_obj_set_style_bg_color(btnWrench.btn, lv_color_hex(warn ? C_PRINT_WRENCH : C_PRINT_CARD), 0);
-    lv_obj_set_style_border_width(btnWrench.btn, warn ? 0 : print_px(2), 0);
-    lv_obj_set_style_border_color(btnWrench.btn, lv_color_hex(C_PRINT_LINE), 0);
-  }
+  lv_obj_set_style_bg_color(btnWrench.btn, lv_color_hex(warn ? C_PRINT_WRENCH : C_PRINT_CARD), 0);
+  lv_obj_set_style_border_width(btnWrench.btn, warn ? 0 : print_px(2), 0);
+  lv_obj_set_style_border_color(btnWrench.btn, lv_color_hex(C_PRINT_LINE), 0);
 }
 
-void tasks_print_chrome(bool on)
+void tasks_print_chrome()
 {
   if (!btnWrench.btn) return;
-  printChrome = on;
-  if (on) {
-    lv_obj_set_height(btnWrench.btn, print_px(40));
-    lv_obj_set_width(btnWrench.btn, LV_SIZE_CONTENT);
-    lv_obj_set_style_min_width(btnWrench.btn, print_px(40), 0);
-    lv_obj_set_style_pad_hor(btnWrench.btn, print_px(10), 0);
-    lv_obj_set_style_radius(btnWrench.btn, print_px(10), 0);
-    lv_obj_set_style_text_font(lblTasksCount, sora_font(700, 14), 0);
-  } else {
-    lv_obj_set_size(btnWrench.btn, px(HEADER_ICON_W), px(HEADER_ICON_H));
-    lv_obj_set_style_min_width(btnWrench.btn, 0, 0);
-    lv_obj_set_style_pad_hor(btnWrench.btn, 0, 0);
-    lv_obj_set_style_radius(btnWrench.btn, px(6), 0);
-    lv_obj_set_style_border_width(btnWrench.btn, 0, 0);
-    lv_obj_set_style_text_font(lblTasksCount, ui.tiny, 0);
-  }
+  lv_obj_set_height(btnWrench.btn, print_px(40));
+  lv_obj_set_width(btnWrench.btn, LV_SIZE_CONTENT);
+  lv_obj_set_style_min_width(btnWrench.btn, print_px(40), 0);
+  lv_obj_set_style_pad_hor(btnWrench.btn, print_px(10), 0);
+  lv_obj_set_style_radius(btnWrench.btn, print_px(10), 0);
+  lv_obj_set_style_text_font(lblTasksCount, sora_font(700, 14), 0);
 }

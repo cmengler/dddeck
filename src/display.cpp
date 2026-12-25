@@ -1,4 +1,4 @@
-// Ties the board's drivers to LVGL: draw buffer, touch input with calibration, backlight, LED.
+// Ties the board's drivers to LVGL: draw buffer, touch input with calibration, backlight.
 // Nothing in here knows which panel or touch chip the board has; that is in src/drivers/.
 #include "display.h"
 #include "board.h"
@@ -72,11 +72,6 @@ static void touch_cb(lv_indev_t *, lv_indev_data_t *data)
 
 void display_begin()
 {
-#ifdef LED_R
-  pinMode(LED_R, OUTPUT);
-  pinMode(LED_G, OUTPUT);
-  pinMode(LED_B, OUTPUT);
-#endif
   display_led(false, false, false);
 
   panel_begin();
@@ -132,15 +127,8 @@ void display_brightness(uint8_t percent)
 #endif
 }
 
-// A board without a status LED simply has none; the screen says the same thing.
+// The JC4827 has no status LED; the simulator still draws one as a debug aid.
 void display_led(bool r, bool g, bool b)
 {
-#ifdef LED_R
-  const int on = LED_ACTIVE_LOW ? LOW : HIGH, off = LED_ACTIVE_LOW ? HIGH : LOW;
-  digitalWrite(LED_R, r ? on : off);
-  digitalWrite(LED_G, g ? on : off);
-  digitalWrite(LED_B, b ? on : off);
-#else
   (void)r, (void)g, (void)b;
-#endif
 }

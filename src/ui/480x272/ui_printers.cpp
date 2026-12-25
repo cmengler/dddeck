@@ -1,12 +1,11 @@
 // 480x272 printer list. Shared behaviour stays in ui/core and ui/logic.
-// Pixel layout for this screen lives here so another size can be added beside it.
 // The printer list: four cards to a page, and buttons to move a page. A tap manages that
 // printer. Made when it is opened and taken away when a printer is chosen, the way the
 // maintenance screen is, so both are not in LVGL's memory together.
 #include "ui.h"
 #include "ui_home.h"
-#include "ui_internal.h"
-#include "ui_logic.h"
+#include "ui/480x272/ui_internal.h"
+#include "ui/logic/ui_logic.h"
 
 #include <cstdio>
 #include <cstring>
@@ -58,10 +57,9 @@ static void hidden(lv_obj_t *o, bool hide)
 // ui_button_enable paints the quiet grey again, so this runs after every enable.
 static void style_rail(UiButton &b)
 {
-  bool wide = ui.uw > 320;
-  lv_obj_set_style_radius(b.btn, wide ? print_px(10) : px(10), 0);
+  lv_obj_set_style_radius(b.btn, print_px(10), 0);
   lv_obj_set_style_bg_color(b.btn, lv_color_hex(C_PRINT_CARD), 0);
-  lv_obj_set_style_border_width(b.btn, wide ? print_px(2) : px(2), 0);
+  lv_obj_set_style_border_width(b.btn, print_px(2), 0);
   lv_obj_set_style_border_color(b.btn, lv_color_hex(C_PRINT_LINE), 0);
   lv_obj_set_style_text_color(b.label, lv_color_hex(b.enabled ? C_TEXT : C_CARET_OFF), 0);
 }
@@ -107,10 +105,11 @@ static void row_fire(lv_event_t *e)
 void printers_create(lv_obj_t *header)
 {
   ui_button_create(btnBack, header, back_fire);
-  lv_obj_set_size(btnBack.btn, px(HEADER_ICON_W), px(HEADER_ICON_H));
+  lv_obj_set_size(btnBack.btn, print_px(44), print_px(40));
   lv_obj_set_ext_click_area(btnBack.btn, px(HEADER_ICON_REACH));
   ui_button_set(btnBack, LV_SYMBOL_LEFT, Kind::Quiet, false);
   lv_obj_add_flag(btnBack.btn, LV_OBJ_FLAG_HIDDEN); // until the roster has more than one printer
+  printers_print_chrome();
 }
 
 void printers_set_back(bool on)
@@ -119,21 +118,14 @@ void printers_set_back(bool on)
   hidden(btnBack.btn, !on);
 }
 
-void printers_print_chrome(bool on)
+void printers_print_chrome()
 {
   if (!btnBack.btn) return;
-  if (on) {
-    lv_obj_set_size(btnBack.btn, print_px(44), print_px(40));
-    lv_obj_set_style_radius(btnBack.btn, print_px(10), 0);
-    lv_obj_set_style_bg_color(btnBack.btn, lv_color_hex(C_PRINT_CARD), 0);
-    lv_obj_set_style_border_width(btnBack.btn, print_px(2), 0);
-    lv_obj_set_style_border_color(btnBack.btn, lv_color_hex(C_PRINT_LINE), 0);
-  } else {
-    lv_obj_set_size(btnBack.btn, px(HEADER_ICON_W), px(HEADER_ICON_H));
-    lv_obj_set_style_radius(btnBack.btn, px(6), 0);
-    lv_obj_set_style_border_width(btnBack.btn, 0, 0);
-    ui_button_set(btnBack, LV_SYMBOL_LEFT, Kind::Quiet, false);
-  }
+  lv_obj_set_size(btnBack.btn, print_px(44), print_px(40));
+  lv_obj_set_style_radius(btnBack.btn, print_px(10), 0);
+  lv_obj_set_style_bg_color(btnBack.btn, lv_color_hex(C_PRINT_CARD), 0);
+  lv_obj_set_style_border_width(btnBack.btn, print_px(2), 0);
+  lv_obj_set_style_border_color(btnBack.btn, lv_color_hex(C_PRINT_LINE), 0);
 }
 
 void printers_note(int printerId)

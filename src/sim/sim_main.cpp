@@ -39,6 +39,7 @@
 #include "poller.h"
 #include "print_queue.h"
 #include "job_edit.h"
+#include "ui/core/backlight.h"
 #include "scenarios.h"
 #include "setup_page.h"
 #include "spools.h"
@@ -920,6 +921,13 @@ static bool edit_shots(const std::string &dir)
   fingerDown = false;
   spin(100);
   if (!shot("edit-reading")) return false;
+  // A touch and the next look at the screen can fall in the same millisecond, as they do in the
+  // window and on the panel: that is not a screen left alone. Both an even and an odd one.
+  for (int i = 0; i < 2; i++, virtualMs++) {
+    ui_touched();
+    ui_update(cur);
+    if (!expect(jobedit_showing(), "a touch closed the edit screens")) return false;
+  }
   spin(600);
   if (!shot("edit-target")) return false;
   tap(disp, button("Next"));

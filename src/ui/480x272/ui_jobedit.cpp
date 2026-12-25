@@ -41,7 +41,7 @@ static IconButton btnNext;
 
 static void redraw()
 {
-  lv_indev_wait_release(lv_indev_get_next(nullptr));
+  let_go();
   ui_redraw_soon();
 }
 
@@ -710,7 +710,7 @@ bool jobedit_tick()
       changed = true;
     }
   }
-  if (!saving && !ui_busy() && millis() - ui_session.activeAt > IDLE_MS) {
+  if (!saving && !ui_busy() && ui_idle_ms() > IDLE_MS) {
     jobedit_close();
     changed = true;
   }

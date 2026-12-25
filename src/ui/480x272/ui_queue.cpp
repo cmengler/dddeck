@@ -68,8 +68,7 @@ static void show_pane(Pane p)
 {
   pane = p;
   shownSeq = UINT32_MAX;
-  // The finger that held a button must not go on to press what the next screen has there.
-  lv_indev_wait_release(lv_indev_get_next(nullptr));
+  let_go();
   ui_redraw_soon();
 }
 
@@ -155,7 +154,7 @@ bool queue_tick()
 {
   if (!showing) return false;
   if (jobedit_showing()) return jobedit_tick();
-  if (pane != Pane::List && !ui_busy() && millis() - ui_session.activeAt > JOB_IDLE_MS) show_pane(Pane::List);
+  if (pane != Pane::List && !ui_busy() && ui_idle_ms() > JOB_IDLE_MS) show_pane(Pane::List);
   QueueInfo now;
   bambuddy_queue_info(now);
   return now.seq != shownSeq;

@@ -9,6 +9,8 @@ struct IconButton {
   lv_obj_t *icon = nullptr;
 };
 
+// Before the screen changes under a finger: one still down must not go on to press what comes next.
+void let_go();
 void say(lv_obj_t *label, const char *text); // sets it, when it says something else
 lv_obj_t *words(lv_obj_t *parent, int weight, int size, uint32_t color);
 lv_obj_t *part(lv_obj_t *parent, int x, int y, int w, int h);

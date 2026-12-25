@@ -913,6 +913,6 @@ void ui_update(const Snapshot &incoming)
   if (pressed) ui_touched();
   bool status = !lv_obj_has_flag(mainBox, LV_OBJ_FLAG_HIDDEN);
   bool rest = home_showing() || printers_showing() || queue_showing() || (s.seq != 0 && status && !wants_someone() && !lost && !ui_session.pend.active);
-  uint32_t idle = millis() - ui_session.activeAt;
-  ui_set_dimmed(rest && idle > DIM_AFTER_MS && idle < 0x80000000u);
+  uint32_t idle = ui_idle_ms();
+  ui_set_dimmed(rest && idle > DIM_AFTER_MS);
 }

@@ -6,6 +6,13 @@
 #include <cstdio>
 #include <cstring>
 
+void let_go()
+{
+  // Only when it is down. After a tap it is up already, and waiting would lose the next tap.
+  lv_indev_t *finger = lv_indev_get_next(nullptr);
+  if (lv_indev_get_state(finger) == LV_INDEV_STATE_PRESSED) lv_indev_wait_release(finger);
+}
+
 void say(lv_obj_t *label, const char *text)
 {
   if (strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);

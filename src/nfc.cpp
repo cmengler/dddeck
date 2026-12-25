@@ -13,6 +13,7 @@ static QueueHandle_t scans;
 static uint8_t lastUid[7];
 static uint8_t lastUidLen = 0;
 static uint32_t lastUidAt = 0;
+static volatile bool ready = false;
 
 static uint8_t dcs_of(const uint8_t *data, int n)
 {
@@ -62,18 +63,7 @@ static int read_response(uint8_t *out, int max, uint32_t ms)
   int got = 0;
   while (Wire.available() && got < 64) buf[got++] = Wire.read();
   if (got < 8 || buf[0] != 0x01) return -1;
-  // Skip ACK if present.
-  int i = 1;
-  if (got >= 7 && buf[1] == 0x00 && buf[2] == 0x00 && buf[3] == 0xFF && buf[4] == 0x00 && buf[5] == 0xFF) i = 7;
-  if (i < got && buf[i] == 0x01) i++;
-  if (i + 6 > got || buf[i] != 0x00 || buf[i + 1] != 0x00 || buf[i + 2] != 0xFF) return -1;
-  uint8_t len = buf[i + 3];
-  if (len < 2 || i + 6 + len > got) return -1;
-  if (buf[i + 5] != 0xD5) return -1;
-  int payload = len - 2; // drop TFI and command
-  if (payload > max) payload = max;
-  memcpy(out, buf + i + 7, payload);
-  return payload;
+  return pn532_answer(buf, got, out, max);
 }
 
 static bool command(const uint8_t *cmd, int n, uint8_t *out, int max, int &got, uint32_t ms)
@@ -162,6 +152,12 @@ static void post(const NfcScan &scan)
 static void task(void *)
 {
   for (;;) {
+    if (!ready) { // not wired up, or not awake yet
+      ready = sam_config();
+      if (ready) Serial.println("[nfc] PN532 ready");
+      else vTaskDelay(pdMS_TO_TICKS(2000));
+      continue;
+    }
     uint8_t uid[7], uidLen = 0;
     if (read_uid(uid, uidLen)) {
       bool same = uidLen == lastUidLen && memcmp(uid, lastUid, uidLen) == 0 && millis() - lastUidAt < 1500;
@@ -184,10 +180,10 @@ void nfc_begin()
   scans = xQueueCreate(4, sizeof(NfcScan));
   Wire.begin(NFC_SDA, NFC_SCL, 100000U);
   delay(10);
-  sam_config();
   xTaskCreatePinnedToCore(task, "nfc", 4096, nullptr, 1, nullptr, 0);
 }
 
+bool nfc_ready() { return ready; }
 bool nfc_take(NfcScan &out) { return scans && xQueueReceive(scans, &out, 0) == pdTRUE; }
 
 void nfc_inject(const NfcScan &scan) { post(scan); }
@@ -195,6 +191,7 @@ void nfc_inject(const NfcScan &scan) { post(scan); }
 #else
 
 void nfc_begin() {}
+bool nfc_ready() { return false; }
 bool nfc_take(NfcScan &) { return false; }
 void nfc_inject(const NfcScan &) {}
 

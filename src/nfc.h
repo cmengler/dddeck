@@ -4,7 +4,8 @@
 #include "nfc_tag.h"
 
 void nfc_begin();
+bool nfc_ready(); // there is a reader, and it answers
 // True once per scan waiting for the UI. The UI owns Assign state after this.
 bool nfc_take(NfcScan &out);
-// Simulator and the debug cycler: queue a scan as if a tag had been read.
+// Simulator: queue a scan as if a tag had been read.
 void nfc_inject(const NfcScan &scan);

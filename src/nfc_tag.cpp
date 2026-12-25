@@ -97,3 +97,19 @@ bool parse_nfc_ndef(const uint8_t *data, size_t n, NfcScan &out)
   }
   return false;
 }
+
+int pn532_answer(const uint8_t *buf, int got, uint8_t *out, int max)
+{
+  static const uint8_t ACK[] = {0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00};
+  if (got < 8 || buf[0] != 0x01) return -1;
+  int i = 1;
+  if (memcmp(buf + 1, ACK, sizeof(ACK)) == 0) i += (int)sizeof(ACK);
+  if (i < got && buf[i] == 0x01) i++;
+  // 00 00 FF, length, its checksum, D5, then the command code and its data.
+  if (i + 6 > got || buf[i] != 0x00 || buf[i + 1] != 0x00 || buf[i + 2] != 0xFF) return -1;
+  const int len = buf[i + 3];
+  if (len < 2 || i + 5 + len > got || buf[i + 5] != 0xD5) return -1;
+  const int n = len - 1 < max ? len - 1 : max;
+  memcpy(out, buf + i + 6, (size_t)n);
+  return n;
+}

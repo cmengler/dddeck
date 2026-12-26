@@ -1,5 +1,1 @@
-1 features/filament/assign_screen.cpp: includes features/home/home_screen.h
-1 features/home/home_screen.cpp: includes features/filament/assign_screen.h
-1 features/printers/printers_screen.cpp: includes features/home/home_screen.h
-1 features/queue/queue_screen.cpp: includes features/home/home_screen.h
 4 ui/metrics.cpp: direct font choices

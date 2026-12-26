@@ -1,6 +1,7 @@
 // 480x272 screen for one maintenance task: when it is due, how far through its interval it is,
 // when it was last done, and a button to hold when it is done again.
 #include "features/maintenance/task_screen.h"
+#include "features/maintenance/maintenance_screen.h"
 #include "ui/fonts.h"
 #include "ui/icons.h"
 #include "ui/parts.h"
@@ -11,6 +12,7 @@
 #include "ui/components/header.h"
 #include "ui/components/icon_ring.h"
 #include "ui/components/progress_bar.h"
+#include "ui/command.h"
 
 #include <initializer_list>
 

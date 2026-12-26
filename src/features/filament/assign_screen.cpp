@@ -3,15 +3,14 @@
 // closes; changes only rewrite labels and colours. Nothing is sent before a button is pressed.
 // Opened from Home with nothing chosen, or from the Filament screen for one of its slots.
 #include "features/filament/assign_screen.h"
+#include "features/filament/assign_pick_screen.h"
+#include "features/filament/filament_screen.h"
 #include "ui/fonts.h"
 #include "ui/icons.h"
 #include "platform/nfc.h"
 #include "ui/panel.h"
-#include "features/home/home_screen.h"
-#include "ui/ui_internal.h"
 #include "ui/parts.h"
 #include "features/filament/assign_view.h"
-#include "bambuddy/command_rules.h"
 #include "bambuddy/service.h"
 #include "bambuddy/text.h"
 #include "ui/button_kind.h"
@@ -21,6 +20,14 @@
 #include "ui/components/header.h"
 #include "ui/components/icon_button.h"
 #include "ui/components/pager.h"
+#include "ui/backlight.h"
+#include "ui/button.h"
+#include "ui/command.h"
+#include "ui/metrics.h"
+#include "ui/notice.h"
+#include "ui/theme.h"
+#include "ui/widgets.h"
+#include "bambuddy/command_rules.h"
 
 #include <cstdio>
 #include <cstring>
@@ -39,7 +46,6 @@ static lv_obj_t *lblSlot[ASSIGN_PAGE], *swatch[ASSIGN_PAGE], *lblType[ASSIGN_PAG
 static lv_obj_t *assignBtn, *assignLbl;
 static UiButton btnBack, btnPrev, btnNext;
 static IconButton btnRemove;
-static bool showing = false;
 static bool drawnReader = false;
 static Snapshot lastSnap;
 
@@ -119,12 +125,11 @@ static bool look_up_spool()
 static void back_fire(UiButton &)
 {
   ui_cancel_pending();
-  assign_close();
   if (fromFilament) {
     filament_reopen(picks.printer);
     return;
   }
-  home_open();
+  nav_open(ScreenId::Home);
   panel_show_queue(); // Home counts the jobs too
 }
 
@@ -294,7 +299,7 @@ static void draw_tile(int i, const AssignTile &t, bool live)
   else lv_obj_remove_flag(tile[i], LV_OBJ_FLAG_CLICKABLE);
 }
 
-void assign_draw(const Snapshot &s, const Roster &r)
+static void draw(const Snapshot &s, const Roster &r)
 {
   lastSnap = s;
   drawnReader = nfc_ready();
@@ -368,21 +373,19 @@ void assign_draw(const Snapshot &s, const Roster &r)
 
 // ---------------------------------------------------------------- open, close, results
 
-static void open()
+static void begin()
 {
   NfcScan old; // read while another screen was up: not meant for this one
   while (nfc_take(old)) {}
-  showing = true;
   bambuddy_send(Command::LoadSpools);
   ui_redraw_soon();
 }
 
-void assign_open()
+static void open()
 {
-  home_close();
   fromFilament = false;
   assign_begin(picks, 0, -1, -1);
-  open();
+  begin();
   panel_show_printers();
 }
 
@@ -390,23 +393,20 @@ void assign_open_slot(int printer, int slot, int index)
 {
   fromFilament = true;
   assign_begin(picks, printer, slot, index);
-  open(); // that printer is the one being read already
+  nav_show(ScreenId::Assign);
+  begin(); // that printer is the one being read already
 }
 
-void assign_close()
+static void close(bool)
 {
-  showing = false;
   pick_close();
   pick_drop(); // still there only when something else than a tap closed this
   if (box) lv_obj_delete_async(box); // Back is this screen's own button
   box = nullptr;
 }
 
-bool assign_showing() { return showing; }
-
-bool assign_tick(const Snapshot &s, const Roster &r)
+static bool tick(const Snapshot &s, const Roster &r)
 {
-  if (!showing) return false;
   lastSnap = s;
   if (!picks.printer && r.known && r.count == 1) assign_take_printer(r.printers[0].id); // nothing to choose
   NfcScan scan;
@@ -419,8 +419,10 @@ bool assign_tick(const Snapshot &s, const Roster &r)
 
 void assign_on_result(Command cmd, bool ok, const char *toast)
 {
-  if (!showing) return;
+  if (!nav_showing(ScreenId::Assign)) return;
   assign_result(picks, cmd, ok, toast);
   if (ok && toast && strstr(toast, "pending")) ui_notice(toast, false); // done, but the printer lags behind
   ui_redraw_soon();
 }
+
+const Screen assign_screen = {open, draw, close, tick, false};

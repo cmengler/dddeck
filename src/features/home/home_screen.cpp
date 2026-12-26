@@ -3,14 +3,18 @@
 #include "ui/fonts.h"
 #include "ui/icons.h"
 #include "ui/panel.h"
-#include "features/filament/assign_screen.h"
 #include "ui/parts.h"
-#include "ui/ui_internal.h"
 #include "bambuddy/service.h"
 #include "features/home/home_text.h"
 #include "ui/button_kind.h"
 #include "ui/components/header.h"
 #include "ui/components/icon_ring.h"
+#include "ui/backlight.h"
+#include "ui/button.h"
+#include "ui/command.h"
+#include "ui/metrics.h"
+#include "ui/theme.h"
+#include "ui/widgets.h"
 
 #include <cstdio>
 #include <cstring>
@@ -23,7 +27,6 @@ enum { PRINTERS, ASSIGN, QUEUE, RESET, CARDS };
 static lv_obj_t *box, *lblTitle, *lblFleet, *dot, *lblLink;
 static lv_obj_t *lblHint[CARDS], *hintIcon;
 static UiButton btnReset;
-static bool showing = false;
 static char lastFleet[40] = "";
 static char lastWaiting[24] = "";
 static char lastLink[20] = "";
@@ -43,14 +46,13 @@ static void card_fire(lv_event_t *e)
   if (ui_touch_wakes()) return;
   int which = (int)(intptr_t)lv_event_get_user_data(e);
   ui_touched();
-  showing = false;
   if (which == PRINTERS) {
-    printers_open();
+    nav_open(ScreenId::Printers);
     panel_show_printers();
   } else if (which == ASSIGN) {
-    assign_open();
+    nav_open(ScreenId::Assign);
   } else {
-    queue_open();
+    nav_open(ScreenId::Queue);
     panel_show_queue();
   }
   ui_redraw_soon();
@@ -156,29 +158,20 @@ static void build()
   for (int i = 0; i < CARDS; i++) build_card(i);
 }
 
-void home_open()
+static void close(bool) // it is kept: Home is where the panel spends its time
 {
-  showing = true;
-  ui_redraw_soon();
-}
-
-void home_close()
-{
-  showing = false;
   if (box) ui_show(box, false);
 }
 
-bool home_showing() { return showing; }
-
-bool home_tick()
+// True when the queue has been read again.
+static bool tick(const Snapshot &, const Roster &)
 {
-  if (!showing) return false;
   QueueInfo queue;
   bambuddy_queue_info(queue);
   return queue.seq != shownQueue;
 }
 
-void home_draw(const Roster &r)
+static void draw(const Snapshot &, const Roster &r)
 {
   build();
   ui_show(box, true);
@@ -210,3 +203,5 @@ void home_draw(const Roster &r)
     lv_obj_align_to(dot, lblLink, LV_ALIGN_OUT_LEFT_MID, print_px(-6), 0);
   }
 }
+
+const Screen home_screen = {nullptr, draw, close, tick, false};

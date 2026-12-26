@@ -8,12 +8,18 @@
 #include "ui/components/progress_bar.h"
 #include "ui/components/temperature_row.h"
 #include "ui/parts.h"
-#include "ui/ui_internal.h"
 #include "bambuddy/command_rules.h"
 #include "features/status/status_view.h"
 #include "ui/button_kind.h"
 #include "ui/format.h"
 #include "ui/components/button.h"
+#include "ui/backlight.h"
+#include "ui/button.h"
+#include "ui/command.h"
+#include "ui/metrics.h"
+#include "ui/session.h"
+#include "ui/theme.h"
+#include "ui/widgets.h"
 
 #include <cstdio>
 #include <cstring>

@@ -2,15 +2,20 @@
 // The printer list: four cards to a page, and buttons to move a page. A tap manages that
 // printer. Made when it is opened and taken away when a printer is chosen, the way the
 // maintenance screen is, so both are not in LVGL's memory together.
+#include "features/printers/printers_screen.h"
 #include "ui/panel.h"
-#include "features/home/home_screen.h"
-#include "ui/ui_internal.h"
 #include "ui/button_kind.h"
 #include "ui/format.h"
 #include "ui/components/card.h"
 #include "ui/components/header.h"
 #include "ui/components/icon_button.h"
 #include "ui/components/pager.h"
+#include "ui/backlight.h"
+#include "ui/button.h"
+#include "ui/command.h"
+#include "ui/metrics.h"
+#include "ui/theme.h"
+#include "ui/widgets.h"
 
 #include <cstdio>
 #include <cstring>
@@ -28,7 +33,6 @@ static lv_obj_t *row[PRINTER_PAGE], *lblName[PRINTER_PAGE], *lblModel[PRINTER_PA
 static lv_obj_t *lblState[PRINTER_PAGE], *lblPct[PRINTER_PAGE], *bar[PRINTER_PAGE];
 static lv_obj_t *dot[MAX_PAGES];
 static UiButton btnBack, btnUp, btnDown, btnHome;
-static bool showing = false;
 static int page = 0;
 static int highlightId = 0; // the printer being managed, outlined on the list
 static int openingId = 0;   // a tap is waiting for this printer's first status
@@ -62,15 +66,14 @@ static void back_fire(UiButton &)
   openingId = 0;
   ui_cancel_pending();
   panel_show_printers();
-  printers_open();
+  nav_open(ScreenId::Printers);
 }
 
 static void home_fire(UiButton &)
 {
   openingId = 0;
   ui_cancel_pending();
-  printers_close();
-  home_open();
+  nav_open(ScreenId::Home);
   panel_show_queue(); // Home counts the jobs too
 }
 
@@ -118,31 +121,25 @@ void printers_note(int printerId)
 
 void printers_set(const Roster &r) { roster = r; }
 
-bool printers_showing() { return showing; }
-
 bool printers_claim(int &printerId)
 {
-  if (!showing || openingId <= 0) return false;
+  if (!nav_showing(ScreenId::Printers) || openingId <= 0) return false;
   printerId = openingId;
   openingId = 0;
   return true;
 }
 
-void printers_open()
+static void open()
 {
-  showing = true;
-  home_close();
   openingId = 0;
   int index = 0;
   for (int i = 0; i < roster.count; i++)
     if (roster.printers[i].id == highlightId) index = i;
   page = printer_window(roster.count, index / PRINTER_PAGE).page;
-  ui_redraw_soon();
 }
 
-void printers_close()
+static void close(bool)
 {
-  showing = false;
   openingId = 0;
   if (!listBox) return;
   lv_obj_delete(listBox);
@@ -328,7 +325,7 @@ static void place_dots(const PrinterWindow &w)
   }
 }
 
-void printers_draw()
+static void draw(const Snapshot &, const Roster &)
 {
   build();
   PrinterWindow w = printer_window(roster.count, page);
@@ -350,3 +347,5 @@ void printers_draw()
     style_card(slot, card, card.id == highlightId || card.id == openingId);
   }
 }
+
+const Screen printers_screen = {open, draw, close, nullptr, false};

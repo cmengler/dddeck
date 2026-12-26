@@ -1,11 +1,11 @@
 // 480x272 Queue screen.
 // Every printer's queue: the list, one job with what can be done to it, and the question before
 // a job is removed. Made when it is opened and taken away when it closes, as the printer list is.
+#include "features/queue/queue_screen.h"
+#include "features/queue/job_edit_screen.h"
 #include "ui/panel.h"
 #include "ui/fonts.h"
 #include "ui/icons.h"
-#include "features/home/home_screen.h"
-#include "ui/ui_internal.h"
 #include "ui/parts.h"
 #include "features/queue/queue_text.h"
 #include "bambuddy/service.h"
@@ -19,6 +19,14 @@
 #include "ui/components/pager.h"
 #include "ui/components/pill.h"
 #include "ui/components/swatch.h"
+#include "ui/backlight.h"
+#include "ui/button.h"
+#include "ui/command.h"
+#include "ui/metrics.h"
+#include "ui/notice.h"
+#include "ui/session.h"
+#include "ui/theme.h"
+#include "ui/widgets.h"
 
 #include <Arduino.h>
 #include <cstdio>
@@ -31,14 +39,13 @@ static const int MAX_DOTS = 6; // what fits between the arrows; more pages are c
 
 enum class Pane : uint8_t { List, Job, Remove };
 
-static bool showing = false;
 static Pane pane = Pane::List;
 static int page = 0;
 static int jobId = 0;      // on the job and remove panes
 static QueueView job;      // as shown there: what its buttons act on
 static QueueInfo info;
 static uint32_t shownSeq = UINT32_MAX;
-static const Roster *roster = nullptr; // as given to queue_draw
+static const Roster *roster = nullptr; // as given to draw()
 static const uint32_t JOB_IDLE_MS = 60000; // a job left open goes back to the list
 
 static lv_obj_t *box, *head, *lblTitle, *lblSub;
@@ -87,8 +94,7 @@ static void back_fire(UiButton &)
     return;
   }
   ui_cancel_pending();
-  queue_close();
-  home_open();
+  nav_open(ScreenId::Home);
   panel_show_queue();
 }
 
@@ -140,27 +146,21 @@ static void remove_fire(UiButton &)
   show_pane(Pane::Remove);
 }
 
-void queue_open()
+static void open()
 {
-  showing = true;
   page = 0;
-  home_close();
   show_pane(Pane::List);
 }
 
-void queue_close()
+static void close(bool)
 {
-  showing = false;
   if (!box) return;
   lv_obj_delete_async(box); // Back is this screen's own button
   box = nullptr;
 }
 
-bool queue_showing() { return showing; }
-
-bool queue_tick()
+static bool tick(const Snapshot &, const Roster &)
 {
-  if (!showing) return false;
   if (jobedit_showing()) return jobedit_tick();
   if (pane != Pane::List && !ui_busy() && ui_idle_ms() > JOB_IDLE_MS) show_pane(Pane::List);
   QueueInfo now;
@@ -375,7 +375,7 @@ static void draw_remove()
               !ui_busy() && info.state == QueueState::Ready, id);
 }
 
-void queue_draw(const Roster &r)
+static void draw(const Snapshot &, const Roster &r)
 {
   if (jobedit_showing()) {
     jobedit_draw(r);
@@ -409,3 +409,5 @@ void queue_draw(const Roster &r)
   case Pane::Remove: draw_remove(); break;
   }
 }
+
+const Screen queue_screen = {open, draw, close, tick, false};

@@ -3,8 +3,7 @@
 #include "ui/fonts.h"
 #include "ui/icons.h"
 #include "platform/nfc.h"
-#include "features/filament/assign_screen.h"
-#include "ui/ui_internal.h"
+#include "features/filament/assign_pick_screen.h"
 #include "ui/parts.h"
 #include "features/filament/assign_view.h"
 #include "bambuddy/service.h"
@@ -15,6 +14,12 @@
 #include "ui/components/pager.h"
 #include "ui/components/pill.h"
 #include "ui/components/swatch.h"
+#include "ui/button.h"
+#include "ui/command.h"
+#include "ui/metrics.h"
+#include "ui/notice.h"
+#include "ui/theme.h"
+#include "ui/widgets.h"
 
 #include <Arduino.h>
 #include <cstdio>

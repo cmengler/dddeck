@@ -1,10 +1,9 @@
 // 480x272 screens that edit a queued job, one question at a time: where it prints, which slots
 // feed it, when it starts, and a last look before saving. They stand in front of the Queue
 // screen. Nothing is sent before the last one.
-#include "ui/fonts.h"
+#include "features/queue/job_edit_screen.h"
 #include "ui/icons.h"
 #include "bambuddy/job_edit.h"
-#include "ui/ui_internal.h"
 #include "ui/parts.h"
 #include "features/queue/job_edit_steps.h"
 #include "bambuddy/service.h"
@@ -18,6 +17,14 @@
 #include "ui/components/pager.h"
 #include "ui/components/pill.h"
 #include "ui/components/swatch.h"
+#include "ui/backlight.h"
+#include "ui/button.h"
+#include "ui/command.h"
+#include "ui/metrics.h"
+#include "ui/notice.h"
+#include "ui/session.h"
+#include "ui/theme.h"
+#include "ui/widgets.h"
 
 #include <Arduino.h>
 #include <cstdio>

@@ -49,11 +49,12 @@
 #include "app/ui_app.h"
 #include "ui/message_screen.h"
 #include "ui/panel.h"
-#include "features/home/home_screen.h"
-#include "ui/ui_internal.h"
+#include "features/queue/job_edit_screen.h"
 #include "bambuddy/command_rules.h"
 #include "bambuddy/service.h"
 #include "features/maintenance/maintenance_text.h"
+#include "ui/command.h"
+#include "ui/navigator.h"
 
 static Snapshot cur;
 static const int screenW = 480, screenH = 272;
@@ -996,7 +997,7 @@ static bool edit_shots(const std::string &dir)
   ui_set_roster(r);
   make_queue();
   read_mock_queue();
-  home_open();
+  nav_open(ScreenId::Home);
   spin(50);
   tap(disp, label_target("Queue"));
 
@@ -1130,7 +1131,7 @@ static bool edit_shots(const std::string &dir)
   spin(NOTICE_WAIT_MS);
   tap(disp, button(LV_SYMBOL_LEFT));
   tap(disp, button(LV_SYMBOL_LEFT));
-  home_close();
+  nav_open(ScreenId::Status);
   return true;
 }
 
@@ -1160,7 +1161,7 @@ static bool queue_shots(const std::string &dir)
   answerAfterMs = 1200;
   make_queue();
   read_mock_queue();
-  home_open();
+  nav_open(ScreenId::Home);
   spin(50);
 
   tap(disp, label_target("Queue"));
@@ -1274,7 +1275,7 @@ static bool queue_shots(const std::string &dir)
   read_mock_queue();
   spin(50);
   if (!shot("home-queue-empty")) return false;
-  home_close();
+  nav_open(ScreenId::Status);
   return edit_shots(dir);
 }
 
@@ -1530,7 +1531,7 @@ static int run_shots(const std::string &dir)
   release();
   lv_refr_now(disp);
   if (!save(dir, "home-reset-let-go")) return 1;
-  if (!expect(settingsAsked == 0 && home_showing(), "a tap or a short hold on Reset Device did something")) return 1;
+  if (!expect(settingsAsked == 0 && nav_showing(ScreenId::Home), "a tap or a short hold on Reset Device did something")) return 1;
   hold_reset(1700);
   if (!save(dir, "home-reset-fired")) return 1;
   release();
@@ -1680,8 +1681,7 @@ static int run_shots(const std::string &dir)
   simNfc = true;
   tap(disp, button(LV_SYMBOL_LEFT));
   tap(disp, button(LV_SYMBOL_LEFT));
-  home_close();
-  printers_close();
+  nav_open(ScreenId::Status);
   panel_select_printer(1);
   ui_set_roster(one);
   ui_redraw_soon();
@@ -1811,7 +1811,7 @@ static int run_shots(const std::string &dir)
   spin(50);
   virtualMs += 61000;
   spin(100);
-  if (!expect(!tasks_showing() && !shows("Hold to mark done"), "an idle task screen stayed")) return 1;
+  if (!expect(!nav_showing(ScreenId::Maintenance) && !shows("Hold to mark done"), "an idle task screen stayed")) return 1;
   tap(disp, {screenW / 2, 20}); // wakes the panel
 
   // Every other kind of task.
@@ -2090,7 +2090,7 @@ static int run_shots(const std::string &dir)
   card(5, "P1P", "Bambu Lab P1P", 0, 0, PrinterPill::Error);
   card(6, "A1", "Bambu Lab A1", 0, 0, PrinterPill::Idle);
   ui_set_roster(printers);
-  printers_open();
+  nav_open(ScreenId::Printers);
   ui_update(cur);
   lv_timer_handler();
   lv_refr_now(disp);

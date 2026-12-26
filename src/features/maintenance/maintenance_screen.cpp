@@ -2,9 +2,9 @@
 // The maintenance screen: the printer's maintenance tasks, most urgent first, four to a page. A tap
 // on one opens its own screen (task_screen.cpp). And the wrench in the status screen's header that
 // opens the list.
+#include "features/maintenance/maintenance_screen.h"
 #include "ui/fonts.h"
 #include "ui/icons.h"
-#include "ui/ui_internal.h"
 #include "ui/parts.h"
 #include "features/maintenance/task_screen.h"
 #include "features/maintenance/maintenance_text.h"
@@ -14,6 +14,11 @@
 #include "ui/components/icon_button.h"
 #include "ui/components/icon_ring.h"
 #include "ui/components/pager.h"
+#include "ui/button.h"
+#include "ui/command.h"
+#include "ui/metrics.h"
+#include "ui/theme.h"
+#include "ui/widgets.h"
 
 #include <cstdio>
 
@@ -29,7 +34,6 @@ static lv_obj_t *taskRow[TASK_ROWS], *lblTaskName[TASK_ROWS], *lblTaskDue[TASK_R
 static IconRing taskRing[TASK_ROWS];
 static UiButton btnWrench, btnBack;
 static Pager pager;
-static bool showing = false;
 static int page = 0;
 static uint32_t touchedAt = 0;
 static Task shown[MAX_TASKS]; // what the rows show, so a tap opens the task the person sees
@@ -41,23 +45,24 @@ void tasks_touched()
   ui_redraw_soon();
 }
 
-static void open_fire(UiButton &)
+static void open()
 {
-  showing = true;
   page = 0;
   task_close();
   tasks_touched();
 }
 
+static void open_fire(UiButton &) { nav_open(ScreenId::Maintenance); }
+
 static void back_fire(UiButton &)
 {
-  showing = false;
+  nav_open(ScreenId::Status);
   tasks_touched();
 }
 
 static void page_fire(UiButton &b)
 {
-  page += b.tag; // -1 back, 1 on; tasks_draw() keeps it in range
+  page += b.tag; // -1 back, 1 on; draw() keeps it in range
   tasks_touched();
 }
 
@@ -68,7 +73,7 @@ static void row_tap(int row)
   tasks_touched();
 }
 
-void tasks_create(lv_obj_t *screen, lv_obj_t *header)
+void tasks_create(lv_obj_t *header)
 {
   // The wrench, with a count when something is due: it opens the maintenance screen.
   wrenchImg = make_header_icon(btnWrench, header, &icon_wrench, open_fire);
@@ -82,7 +87,6 @@ void tasks_create(lv_obj_t *screen, lv_obj_t *header)
   lv_obj_set_style_text_font(lblTasksCount, font_of(Text::RowTitle), 0);
   lv_obj_set_style_text_color(lblTasksCount, lv_color_hex(C_TEXT), 0);
   lv_label_set_text(lblTasksCount, "");
-  (void)screen;
 }
 
 static void build_row(int i)
@@ -115,11 +119,8 @@ static void build()
   lv_obj_center(lblNote);
 }
 
-bool tasks_showing() { return showing; }
-
-static void tasks_free(bool now)
+static void close(bool now)
 {
-  showing = false;
   task_close();
   task_drop(now);
   if (!maintBox) return;
@@ -130,14 +131,10 @@ static void tasks_free(bool now)
   maintBox = nullptr;
 }
 
-void tasks_close() { tasks_free(false); }
-
-void tasks_drop() { tasks_free(true); }
-
-bool tasks_idle_timeout()
+static bool tick(const Snapshot &, const Roster &)
 {
-  if (!showing || millis() - touchedAt <= TASKS_IDLE_MS) return false;
-  tasks_close();
+  if (millis() - touchedAt <= TASKS_IDLE_MS) return false;
+  nav_open(ScreenId::Status);
   return true;
 }
 
@@ -158,7 +155,7 @@ static void draw_rows()
   }
 }
 
-void tasks_draw(const Snapshot &s)
+static void draw(const Snapshot &s, const Roster &)
 {
   // The list or one task: only the one on show is kept, to spare LVGL's memory.
   if (task_follow(s)) {
@@ -204,3 +201,5 @@ void tasks_draw_badge(const Snapshot &s)
   lv_obj_set_style_border_width(btnWrench.btn, warn ? 0 : print_px(2), 0);
   lv_obj_set_style_border_color(btnWrench.btn, lv_color_hex(C_PRINT_LINE), 0);
 }
+
+const Screen maintenance_screen = {open, draw, close, tick, true};

@@ -2,7 +2,7 @@
 // when it is drawn and taken away.
 #pragma once
 #include "ui/components/icon_ring.h"
-#include "ui/ui_internal.h"
+#include "bambuddy/model.h"
 
 // How urgent a task is, as the list and its own screen both show it.
 struct TaskLook {
@@ -15,6 +15,4 @@ void task_close(); // the list again on the next draw; the screen itself goes wi
 // The open task as Bambuddy has it now. False when none is open, or it is gone from Bambuddy.
 bool task_follow(const Snapshot &s);
 void task_draw(const Snapshot &s);
-void task_drop(bool now); // `now` as in tasks_drop
-
-void tasks_touched(); // maintenance_screen.cpp: puts off the idle timeout, and redraws
+void task_drop(bool now); // `now` as for a Screen's close

@@ -8,9 +8,15 @@ The firmware currently builds for the Guition JC4827W543 (ESP32-S3, 4.3″ 480×
 (`jc4827w543c`) and resistive (`jc4827w543r`) boards share the display. The resistive board
 also has a PN532 NFC reader, used on the Assign screen.
 
-The screens start on Home: Bambuddy link, fleet counts, Printers, Assign and Queue. Shared behaviour
+The screens start on Home: Bambuddy link, fleet counts, Printers, Assign, Queue and Reset Device. Shared behaviour
 lives in `src/ui/logic/` and `src/ui/core/`. Pixel layout for this screen lives in
 `src/ui/480x272/`. Board pins and drivers are in [boards/README.md](boards/README.md).
+
+The wrench on a printer's screen opens Maintenance: its tasks, most urgent first. Tap one to
+see when it was last done and how often it repeats, and hold the button there to mark it done in
+Bambuddy.
+
+Hold Reset Device on Home to restart the panel into its settings. It erases nothing.
 
 ## Build and flash
 

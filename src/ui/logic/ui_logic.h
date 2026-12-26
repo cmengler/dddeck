@@ -83,6 +83,13 @@ void describe_panel_offline(int code, int printerId, char *out, size_t size);
 void format_duration(char *out, size_t size, int minutes);  // "1h 05m", "45m"
 void format_left(char *out, size_t size, const Snapshot &s); // "1h 23m left"
 void format_due(char *out, size_t size, const Task &t);       // "Due in 8 print hours", "Overdue by 3 days"
+void format_last_done(char *out, size_t size, const Task &t); // "53 print hours ago", "Just now", "Not recorded"
+void format_interval(char *out, size_t size, const Task &t);  // "90 days", "Not set"
+int task_progress(const Task &t); // how much of its interval has gone, 0 to 100; -1 when that can't be told
+// Brings `t` up to date from `s`, by its id. False when Bambuddy no longer has it; a list that
+// could not be read leaves it as it was.
+bool task_refresh(Task &t, const Snapshot &s);
+void format_task_counts(char *out, size_t size, const Snapshot &s); // "X1C · 1 due · 2 due soon"
 void format_lost(char *out, size_t size, const Snapshot &s);   // "No answer from Bambuddy for 40 s"
 
 void format_slot(char *out, size_t size, const Slot &slot);     // "A2", "HT-A", "Ext"

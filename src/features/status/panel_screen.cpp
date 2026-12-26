@@ -335,9 +335,6 @@ static void style_action(UiButton &b, lv_obj_t *icon, const Action &a, bool lock
   bool enable = !locked && ui_can_write() && command_target({a.cmd, a.arg, a.arg2}, ui_session.rendered).printer;
   ui_button_enable(b, enable);
 
-  lv_obj_set_flex_grow(b.btn, single ? 0 : 1);
-  lv_obj_set_width(b.btn, single ? print_px(232) : lv_pct(100));
-
   uint32_t text = C_TEXT;
   if (a.kind == Kind::Stop) {
     ui_outline_button(b, C_PRINT_STOP, C_PRINT_STOP_TEXT, Text::Button);
@@ -541,6 +538,11 @@ void panel_draw(PanelView v, const Snapshot &s)
     bool single = actionCount == 1;
     for (int i = 0; i < MAX_ACTIONS; i++) {
       ui_show(btn[i].btn, i < actionCount);
+      lv_obj_set_flex_grow(btn[i].btn, single ? 0 : 1);
+      lv_obj_set_width(btn[i].btn, single ? print_px(232) : lv_pct(100));
+    }
+    lv_obj_update_layout(btnRow); // each is as wide as it will be before its words are centred
+    for (int i = 0; i < MAX_ACTIONS; i++) {
       if (i < actionCount) style_action(btn[i], btnIcon[i], actions[i], locked, single);
     }
     lv_obj_set_flex_align(btnRow, single ? LV_FLEX_ALIGN_END : LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,

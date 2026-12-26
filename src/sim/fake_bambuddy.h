@@ -6,6 +6,7 @@
 #include "bambuddy/model.h"
 
 void toast(const char *text, bool bad);
+extern bool moreMaterials;   // more of them than fit on a page
 extern bool spoolsFail;      // for the picture of a list that didn't come
 
 // Kept as Bambuddy keeps it and read through the panel's own parser.

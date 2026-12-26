@@ -304,6 +304,10 @@ bool queue_shots(const std::string &dir)
   if (!shot("queue-job-long")) return false;
   tap(disp, button(LV_SYMBOL_LEFT));
 
+  mockQueue.resize(3);
+  read_mock_queue();
+  spin(50);
+  if (!shot("queue-one-page")) return false;
   mockQueue.clear();
   read_mock_queue();
   spin(50);

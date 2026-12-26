@@ -708,6 +708,30 @@ int run_shots(const std::string &dir)
 
   if (!queue_shots(dir)) return 1;
 
+  // One page of everything that can have more, then more materials than fit on one.
+  printers.count = 3;
+  printers.seq++;
+  ui_set_roster(printers);
+  nav_open(ScreenId::Printers);
+  spin(50);
+  if (!save(dir, "printers-one-page")) return 1;
+  tap(disp, label_target("X1C"));
+  cur = scenarios[0].make();
+  cur.slotCount = 4;
+  cur.seq = nextSeq();
+  spin(50);
+  tap(disp, SPOOL);
+  if (!save(dir, "filament-one-page")) return 1;
+  moreMaterials = true;
+  tap(disp, label_target("A2"));
+  if (!save(dir, "assign-one-page")) return 1;
+  tap(disp, label_target("Spool"));
+  spin(1000);
+  tap(disp, label_target("MATERIAL"));
+  if (!save(dir, "assign-pick-material-many")) return 1;
+  tap(disp, button(LV_SYMBOL_DOWN));
+  if (!save(dir, "assign-pick-material-many-2")) return 1;
+
   if (!checks_write(dir + "/checks.txt")) return 1;
   printf("%d problems found by the checks, see %s/checks.txt\n", checks_problems(), dir.c_str());
   return 0;

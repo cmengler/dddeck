@@ -269,7 +269,7 @@ static void draw_spools(lv_obj_t *b)
 static void choice(lv_obj_t *b, int cell, int pages, const char *name, int count, bool picked, const uint32_t *rgb, TapFn fn, int index)
 {
   const int w = (list_width(pages) - (GRID_COLS - 1) * GAP) / GRID_COLS, h = (BODY_H - 3 * GAP) / 4;
-  lv_obj_t *c = list_row(b, cell % GRID_COLS * (w + GAP), cell / GRID_COLS * (h + GAP), w, h, 10, 8, picked);
+  lv_obj_t *c = list_row(b, cell % GRID_COLS * (w + GAP), cell / GRID_COLS * (h + GAP), w, h, pages > 1 ? 6 : 10, pages > 1 ? 4 : 8, picked);
   if (rgb) {
     lv_obj_t *dot = swatch_dot(c, 18, *rgb);
     if (!count) lv_obj_set_style_opa(dot, LV_OPA_40, 0);

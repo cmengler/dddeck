@@ -38,6 +38,7 @@ static void start_next()
 static SpoolStore inventory;
 static int spoolsReadyAfterMs = 700; // how long the pretend Bambuddy takes over the list
 static uint32_t spoolsAskedAt = 0;
+bool moreMaterials = false;
 bool spoolsFail = false;      // for the picture of a list that didn't come
 
 static void make_inventory()
@@ -74,6 +75,14 @@ static void make_inventory()
       }
       spools_add(inventory, o.as<JsonObjectConst>());
     }
+  static const char *const more[] = {"ASA", "PC", "PVA", "HIPS", "PP", "PET-CF", "PLA-CF", "PETG-CF"};
+  for (const char *m : more) {
+    if (!moreMaterials) break;
+    JsonDocument o;
+    o["id"] = id++;
+    o["material"] = m;
+    spools_add(inventory, o.as<JsonObjectConst>());
+  }
 }
 
 int bambuddy_spools(const char *material, int colour, int offset, Spool *out, int max, int &total, SpoolState &state)

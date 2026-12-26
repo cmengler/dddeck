@@ -1,6 +1,7 @@
 // 480x272 Assign screen: a printer and a spool, each scanned from its tag or picked from a list
 // (ui_assign_pick.cpp), then the slot. One tree, made when it is opened and taken away when it
-// closes; changes only rewrite labels and colours. Nothing is sent before the button is pressed.
+// closes; changes only rewrite labels and colours. Nothing is sent before a button is pressed.
+// Opened from Home with nothing chosen, or from the Filament screen for one of its slots.
 #include "ui/480x272/ui_assign.h"
 #include "fonts.h"
 #include "icons.h"
@@ -15,7 +16,7 @@
 #include <cstdio>
 #include <cstring>
 
-static const int GAP = 6, CARDS = 84, SLOTS = 66, BTN_H = 48;
+static const int GAP = 6, CARDS = 84, SLOTS = 66, BTN_H = 48, REMOVE_W = 150;
 static const int CARDS_Y = TOP;
 static const int SLOTS_Y = CARDS_Y + CARDS + GAP;
 static const int BTN_Y = SLOTS_Y + SLOTS + GAP;
@@ -30,18 +31,15 @@ static lv_obj_t *slotArea, *lblPlace, *tile[ASSIGN_PAGE];
 static lv_obj_t *lblSlot[ASSIGN_PAGE], *swatch[ASSIGN_PAGE], *lblType[ASSIGN_PAGE], *lblColor[ASSIGN_PAGE];
 static lv_obj_t *assignBtn, *assignLbl;
 static UiButton btnBack, btnPrev, btnNext;
+static IconButton btnRemove;
 static bool showing = false;
 static bool drawnReader = false;
 static Snapshot lastSnap;
 
-static int printerId = 0; // 0: none yet
-static bool hasSpool = false;
+static AssignPicks picks;
+static bool fromFilament = false; // and Back goes there
 static Spool spool;       // what is known of it: from the inventory, or from its tag
 static bool spoolRead = false; // looked up in the inventory
-static int selected = -1, page = 0;
-static bool justAssigned = false;
-static int assignedSlot = 0;
-static char error[48] = "";
 
 static void pulse(void *obj, int32_t v) { lv_obj_set_style_opa((lv_obj_t *)obj, (lv_opa_t)v, 0); }
 
@@ -60,27 +58,19 @@ static void start_pulse(lv_obj_t *o)
 
 // ---------------------------------------------------------------- what was scanned or picked
 
-static void start_over() // the slot is still to be chosen
-{
-  selected = -1;
-  justAssigned = false;
-  error[0] = 0;
-  ui_redraw_soon();
-}
-
 void assign_take_printer(int id)
 {
-  if (id != printerId) page = 0;
-  printerId = id;
-  start_over();
+  assign_choose_printer(picks, id);
   panel_select_printer(id);
+  ui_redraw_soon();
 }
 
 void assign_take_spool(const Spool &sp)
 {
   spool = sp;
-  hasSpool = spoolRead = true;
-  start_over();
+  spoolRead = true;
+  assign_choose_spool(picks);
+  ui_redraw_soon();
 }
 
 static void take_scan(const NfcScan &scan, const Roster &r)
@@ -89,8 +79,8 @@ static void take_scan(const NfcScan &scan, const Roster &r)
   if (scan.kind == NfcKind::Printer) {
     for (int i = 0; i < r.count; i++)
       if (r.printers[i].id == scan.id) return assign_take_printer(scan.id);
-    start_over();
-    snprintf(error, sizeof(error), "Printer %d is not in the list", scan.id);
+    assign_retry(picks);
+    snprintf(picks.error, sizeof(picks.error), "Printer %d is not in the list", scan.id);
   } else if (scan.kind == NfcKind::Spool) {
     Spool sp; // what the tag says, until the inventory has been read
     sp.id = scan.id;
@@ -106,13 +96,13 @@ static void take_scan(const NfcScan &scan, const Roster &r)
 // A scanned spool, once there is an inventory to find it in. True when the screen changes.
 static bool look_up_spool()
 {
-  if (!hasSpool || spoolRead || bambuddy_spool_state() != SpoolState::Ready) return false;
+  if (!picks.spool || spoolRead || bambuddy_spool_state() != SpoolState::Ready) return false;
   spoolRead = true;
   Spool sp;
   if (bambuddy_spool(spool.id, sp)) spool = sp;
   else {
-    hasSpool = false;
-    snprintf(error, sizeof(error), "Spool %d is not in the inventory", spool.id);
+    picks.spool = false;
+    snprintf(picks.error, sizeof(picks.error), "Spool %d is not in the inventory", spool.id);
   }
   return true;
 }
@@ -123,6 +113,10 @@ static void back_fire(UiButton &)
 {
   ui_cancel_pending();
   assign_close();
+  if (fromFilament) {
+    filament_reopen(picks.printer);
+    return;
+  }
   home_open();
   panel_show_queue(); // Home counts the jobs too
 }
@@ -130,32 +124,59 @@ static void back_fire(UiButton &)
 static void card_tap(int which)
 {
   if (ui_busy()) return;
-  if (which == PRINTER) pick_printer(printerId);
-  else pick_spool(hasSpool ? spool.id : 0);
+  if (which == PRINTER) pick_printer(picks.printer);
+  else pick_spool(picks.spool ? spool.id : 0);
 }
 
 static void page_fire(UiButton &b)
 {
-  page += b.tag; // resolveAssign keeps it in range
+  picks.page += b.tag; // resolveAssign keeps it in range
   ui_redraw_soon();
 }
 
 static void tile_tap(int i)
 {
-  if (!printerId || !hasSpool || justAssigned || ui_busy()) return;
-  start_over();
-  selected = page * ASSIGN_PAGE + i;
+  const int at = picks.page * ASSIGN_PAGE + i;
+  const Snapshot &s = lastSnap;
+  if (!picks.spool || picks.done == AssignDone::Assigned || ui_busy()) return;
+  if (s.printerId != picks.printer || at >= s.slotCount) return;
+  assign_choose_slot(picks, slot_code(s.slots[at].ams, s.slots[at].tray));
+  ui_redraw_soon();
+}
+
+// Where the chosen slot is in the list as it is now, or -1.
+static int chosen_slot()
+{
+  return picks.slot >= 0 && lastSnap.printerId == picks.printer ? slot_index(lastSnap, picks.slot) : -1;
 }
 
 static void assign_tap(int)
 {
-  if (!printerId || !hasSpool || selected < 0 || justAssigned || error[0] || ui_busy()) return;
-  const Snapshot &s = lastSnap;
-  if (s.printerId != printerId || selected >= s.slotCount) {
-    snprintf(error, sizeof(error), "Slots are not ready yet");
+  if (!picks.printer || !picks.spool || picks.slot < 0 || picks.done == AssignDone::Assigned || picks.error[0] || ui_busy()) return;
+  const int at = chosen_slot();
+  if (at < 0) {
+    snprintf(picks.error, sizeof(picks.error), "Slots are not ready yet");
   } else {
-    const Slot &slot = s.slots[selected];
-    ui_send(Command::AssignSpool, spool.id, slot_code(slot.ams, slot.tray));
+    assign_sent(picks, at);
+    ui_send(Command::AssignSpool, spool.id, picks.slot);
+  }
+  ui_redraw_soon();
+}
+
+static void draw_remove(const char *words, bool on)
+{
+  draw_button(btnRemove, words, &icon_hold, Kind::Stop, on, picks.slot + 1);
+}
+
+static void remove_fire(UiButton &)
+{
+  const int at = chosen_slot();
+  if (at < 0 || ui_busy()) return;
+  assign_sent(picks, at);
+  ui_send(Command::UnassignSpool, 0, picks.slot);
+  if (ui_busy()) { // at once: the finger is still down, which holds back the redraw
+    draw_remove("Removing...", false);
+    say(lblHint, "");
   }
   ui_redraw_soon();
 }
@@ -231,40 +252,10 @@ static void build()
   on_tap(assignBtn, assign_tap, 0);
   assignLbl = text(assignBtn, 600, 16, C_PLACE_TEXT, "");
   lv_obj_center(assignLbl);
+  make_button(btnRemove, box, remove_fire, 0, PAD, BTN_Y, REMOVE_W, BTN_H);
 }
 
 // ---------------------------------------------------------------- drawing
-
-static void fill_input(const Snapshot &s, AssignIn &in)
-{
-  in = AssignIn();
-  in.reader = drawnReader;
-  in.printer = printerId > 0;
-  in.spool = hasSpool;
-  in.selected = selected;
-  in.page = page;
-  in.justAssigned = justAssigned;
-  in.assignedSlot = assignedSlot;
-  in.inFlight = hasSpool && ui_pending(Command::AssignSpool, spool.id);
-  snprintf(in.error, sizeof(in.error), "%s", error);
-
-  // Not the printer before, whose status is there until this one's has come.
-  if (!printerId || s.printerId != printerId || s.seq == 0) return;
-  in.unread = !s.reachable;
-  // Who has which spool is only read for a printer that has slots.
-  if (in.unread || (s.slotCount > 0 && !s.assignedKnown)) return;
-  in.slotsReady = true;
-  in.slotCount = s.slotCount;
-  for (int i = 0; i < s.slotCount && i < MAX_SLOTS; i++) {
-    const Slot &slot = s.slots[i];
-    AssignSlotIn &d = in.slots[i];
-    snprintf(d.type, sizeof(d.type), "%s", slot.type);
-    d.rgb = slot.rgb;
-    d.empty = slot.empty || !slot.type[0];
-    const Assignment *a = assignment_of(s, slot);
-    if (a && a->name[0]) snprintf(d.color, sizeof(d.color), "%s", a->name);
-  }
-}
 
 static void draw_card(int i, bool filled)
 {
@@ -284,9 +275,7 @@ static void draw_card(int i, bool filled)
 
 static void draw_tile(int i, const AssignTile &t, bool live)
 {
-  char slot[12];
-  snprintf(slot, sizeof(slot), "SLOT %d", t.number);
-  say(lblSlot[i], slot);
+  say(lblSlot[i], t.label);
   say(lblType[i], t.type);
   say(lblColor[i], t.color);
   lv_obj_set_style_text_color(lblType[i], lv_color_hex(t.empty ? C_PRINT_DIM : C_TEXT), 0);
@@ -315,9 +304,10 @@ void assign_draw(const Snapshot &s, const Roster &r)
 
   static AssignIn in; // some hundreds of bytes each: not on the stack
   static AssignOut v;
-  fill_input(s, in);
+  assign_input(picks, s, picks.spool && ui_pending(Command::AssignSpool, spool.id), ui_pending(Command::UnassignSpool, 0), in);
+  in.reader = drawnReader;
   resolveAssign(in, v);
-  page = v.page;
+  picks.page = v.page;
 
   const uint32_t tone = v.hintTone == AssignHintTone::Teal   ? C_PRINT_TEAL
                         : v.hintTone == AssignHintTone::Ok   ? C_PRINT_OK
@@ -333,7 +323,7 @@ void assign_draw(const Snapshot &s, const Roster &r)
   if (v.printerFilled) {
     const PrinterCard *p = nullptr;
     for (int i = 0; i < r.count; i++)
-      if (r.printers[i].id == printerId) p = &r.printers[i];
+      if (r.printers[i].id == picks.printer) p = &r.printers[i];
     say(lblKicker[PRINTER], v.printerKicker);
     say(lblName[PRINTER], p && p->name[0] ? p->name : "Printer");
     say(lblSub[PRINTER], p ? p->model : "");
@@ -362,6 +352,11 @@ void assign_draw(const Snapshot &s, const Roster &r)
     if (on) draw_tile(i, v.tiles[i], v.tilesLive);
   }
 
+  ui_show(btnRemove.b.btn, v.showRemove);
+  if (v.showRemove) draw_remove(v.removeText, v.removeOn && ui_can_write());
+  const int left = v.showRemove ? REMOVE_W + 8 : 0; // the main button takes the rest
+  lv_obj_set_x(assignBtn, print_px(PAD + left));
+  lv_obj_set_width(assignBtn, print_px(INNER_W - left));
   say(assignLbl, in.inFlight ? "Assigning..." : v.button);
   const bool go = v.btn == AssignBtnStyle::Enabled, done = v.btn == AssignBtnStyle::Assigned;
   paint(assignBtn, go ? C_PRINT_PAUSE : done ? C_PRINT_CARD : C_PRINT_BG, go ? C_PRINT_PAUSE : done ? C_DONE_LINE : C_PLACE, 10);
@@ -370,17 +365,29 @@ void assign_draw(const Snapshot &s, const Roster &r)
 
 // ---------------------------------------------------------------- open, close, results
 
-void assign_open()
+static void open()
 {
   NfcScan old; // read while another screen was up: not meant for this one
   while (nfc_take(old)) {}
   showing = true;
-  home_close();
-  printerId = page = 0;
-  hasSpool = false;
-  start_over();
   bambuddy_send(Command::LoadSpools);
+  ui_redraw_soon();
+}
+
+void assign_open()
+{
+  home_close();
+  fromFilament = false;
+  assign_begin(picks, 0, -1, -1);
+  open();
   panel_show_printers();
+}
+
+void assign_open_slot(int printer, int slot, int index)
+{
+  fromFilament = true;
+  assign_begin(picks, printer, slot, index);
+  open(); // that printer is the one being read already
 }
 
 void assign_close()
@@ -398,7 +405,7 @@ bool assign_tick(const Snapshot &s, const Roster &r)
 {
   if (!showing) return false;
   lastSnap = s;
-  if (!printerId && r.known && r.count == 1) assign_take_printer(r.printers[0].id); // nothing to choose
+  if (!picks.printer && r.known && r.count == 1) assign_take_printer(r.printers[0].id); // nothing to choose
   NfcScan scan;
   while (!ui_busy() && nfc_take(scan)) { // one that comes while a spool is being assigned waits
     ui_touched();
@@ -407,18 +414,10 @@ bool assign_tick(const Snapshot &s, const Roster &r)
   return look_up_spool() || nfc_ready() != drawnReader || pick_tick();
 }
 
-void assign_on_result(bool ok, const char *toast)
+void assign_on_result(Command cmd, bool ok, const char *toast)
 {
   if (!showing) return;
-  if (!ok) {
-    snprintf(error, sizeof(error), "%s", toast && toast[0] ? toast : "Assign failed");
-  } else {
-    justAssigned = true;
-    assignedSlot = selected + 1;
-    hasSpool = false;
-    selected = -1;
-    error[0] = 0;
-    if (toast && strstr(toast, "pending")) ui_notice(toast, false); // done, but the printer lags behind
-  }
+  assign_result(picks, cmd, ok, toast);
+  if (ok && toast && strstr(toast, "pending")) ui_notice(toast, false); // done, but the printer lags behind
   ui_redraw_soon();
 }

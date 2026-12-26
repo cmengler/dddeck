@@ -654,7 +654,7 @@ static void draw(const Snapshot &s)
     drop_wide_printing();
     panel_hide();
     ui_show(mainBox, false);
-    filament_draw(s);
+    filament_draw(s, latestRoster);
     return;
   }
   filament_close();
@@ -759,7 +759,7 @@ void ui_update(const Snapshot &incoming)
   // The maintenance screen gives way to the status screen when left alone.
   if (tasks_idle_timeout()) ui_session.shownSeq = UINT32_MAX;
   if (home_tick() || queue_tick()) ui_session.shownSeq = UINT32_MAX;
-  if (filament_tick()) ui_session.shownSeq = UINT32_MAX; // closed itself, or its spool list has come
+  if (filament_idle_timeout()) ui_session.shownSeq = UINT32_MAX;
 
   // Don't change the screen under a finger that is in the middle of a hold. A "finger" that
   // stays far longer than any hold is a stuck or noisy touch, and must not freeze the screen.
@@ -780,15 +780,15 @@ void ui_update(const Snapshot &incoming)
   // (or at once when it failed: nothing is going to change).
   if (s.toastSeq != shownToast) {
     shownToast = s.toastSeq;
-    // A task marked done, a spool put in a slot, or a job moved, says so in its own row (ui_tasks.cpp,
-    // ui_filament.cpp): a band there would lie over Back and the page buttons. A failure is said in the band wherever it happens.
+    // A task marked done, or a job moved, says so in its own row (ui_tasks.cpp): a band there would lie over Back and the page buttons. A failure is said in the band wherever it happens.
     bool inRow = !s.toastBad && ui_session.pend.active &&
                  ((ui_session.pend.cmd == Command::PerformTask && tasks_showing()) ||
-                  ((ui_session.pend.cmd == Command::AssignSpool || ui_session.pend.cmd == Command::UnassignSpool) && filament_showing() && !strstr(s.toast, "pending")) ||
                   (ui_session.pend.cmd == Command::QueueEdit && jobedit_showing() && !strstr(s.toast, "but")) ||
                   (ui_session.pend.cmd == Command::QueueMove && queue_showing())); // the new position says it
-    bool assignResult = assign_showing() && ui_session.pend.active && ui_session.pend.cmd == Command::AssignSpool;
-    if (assignResult) assign_on_result(!s.toastBad, s.toast);
+    // Only the answer to what that screen is waiting for: one it was left with can come after it was opened again.
+    bool assignResult = assign_showing() && ui_session.pend.active && s.answeredRequest == ui_session.pend.request &&
+                        (ui_session.pend.cmd == Command::AssignSpool || ui_session.pend.cmd == Command::UnassignSpool);
+    if (assignResult) assign_on_result(ui_session.pend.cmd, !s.toastBad, s.toast);
     else if (s.toast[0] && !inRow) ui_notice(s.toast, s.toastBad);
     if (ui_session.pend.active && s.answeredRequest == ui_session.pend.request) {
       ui_session.pend.answered = !s.toastBad;
@@ -866,7 +866,8 @@ void ui_update(const Snapshot &incoming)
   bool drawQueue = !holdMessage && queue && !holding && (ui_session.shownSeq == UINT32_MAX || latestRoster.seq != shownRoster);
   bool drawAssign = !holdMessage && assign && !holding && (ui_session.shownSeq == UINT32_MAX || latestRoster.seq != shownRoster ||
                                                            (s.seq != 0 && s.seq != ui_session.shownSeq));
-  bool drawStatus = !holdMessage && !home && !list && !queue && !assign && !waitPrinter && s.seq != ui_session.shownSeq && s.seq != 0 && !holding;
+  bool unread = filament_waiting(s); // the Filament screen says so by itself
+  bool drawStatus = !holdMessage && !home && !list && !queue && !assign && !waitPrinter && s.seq != ui_session.shownSeq && (s.seq != 0 || unread) && !holding;
   if (drawHome || drawList || drawQueue || drawAssign || drawStatus) {
     // A status redraw can change what a button does, so a finger still down must not land on it.
     // The list redraws in place: cancelling the press there is what made a tap do nothing.
@@ -907,6 +908,14 @@ void ui_update(const Snapshot &incoming)
       if (queue) queue_draw(latestRoster);
       else assign_draw(s, latestRoster);
       shownRoster = latestRoster.seq;
+      ui_session.shownSeq = s.seq;
+    } else if (unread) {
+      drop_message();
+      drop_calibration();
+      tasks_drop();
+      panel_hide();
+      ui_show(mainBox, false);
+      filament_draw(s, latestRoster);
       ui_session.shownSeq = s.seq;
     } else {
       home_close();

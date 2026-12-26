@@ -15,8 +15,7 @@
 #include <cstring>
 
 // Mockup pixels.
-static const int RAIL_W = 48, ARROW_H = 56, ROW_GAP = 4;
-static const int LIST_W = INNER_W - RAIL_W - 8;
+static const int ROW_GAP = 4;
 static const int ROW_H = (BODY_H - (QUEUE_ROWS - 1) * ROW_GAP) / QUEUE_ROWS;
 static const int MAX_DOTS = 6; // what fits between the arrows; more pages are counted instead
 

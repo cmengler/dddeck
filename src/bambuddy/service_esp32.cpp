@@ -53,19 +53,6 @@ static void publish_queue()
   xSemaphoreGive(lock);
 }
 
-static bool begin_request(HTTPClient &http, WiFiClient &client, const char *path)
-{
-  String url = settings.url + path;
-  if (!http.begin(client, url)) return false;
-  http.useHTTP10(true); // no chunked encoding, so the body can be parsed straight off the socket
-  http.setConnectTimeout(3000);
-  http.setTimeout(5000);
-  http.setUserAgent(FW_USER_AGENT); // so Bambuddy's log says which firmware asked
-  http.addHeader("X-API-Key", settings.key);
-  http.addHeader("Accept", "application/json");
-  return true;
-}
-
 static int precheck()
 {
   if (WiFi.status() != WL_CONNECTED) return ERR_NO_WIFI;
@@ -88,7 +75,7 @@ static int send_request(const Job &job, const Request &r, const char *body, Comm
   if (int err = precheck()) return err;
   ResponseClient client;
   HTTPClient http;
-  if (!begin_request(http, client, r.path)) return ERR_BAD_URL;
+  if (!begin_request(http, client, settings.url + r.path, settings.key)) return ERR_BAD_URL;
   if (body[0]) http.addHeader("Content-Type", "application/json");
   int code = http.sendRequest(r.method, (uint8_t *)body, strlen(body));
   if (client.exceeded()) code = ERR_BAD_JSON;
@@ -115,7 +102,7 @@ static int get(const char *path, Read read)
   if (int err = precheck()) return err;
   ResponseClient client;
   HTTPClient http;
-  if (!begin_request(http, client, path)) return ERR_BAD_URL;
+  if (!begin_request(http, client, settings.url + path, settings.key)) return ERR_BAD_URL;
   static const char *wanted[] = {"Date"};
   http.collectHeaders(wanted, 1);
   int code = http.GET();

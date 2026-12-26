@@ -162,13 +162,7 @@ static int check_bambuddy()
   HTTPClient http;
   char path[48];
   snprintf(path, sizeof(path), "/api/v1/printers/%d/status", draft.printerId);
-  if (!http.begin(client, draft.url + path)) return ERR_BAD_URL;
-  http.useHTTP10(true);
-  http.setConnectTimeout(3000);
-  http.setTimeout(5000);
-  http.setUserAgent(FW_USER_AGENT);
-  http.addHeader("X-API-Key", draft.key);
-  http.addHeader("Accept", "application/json");
+  if (!begin_request(http, client, draft.url + path, draft.key)) return ERR_BAD_URL;
   int c = http.GET();
   if (client.exceeded()) c = ERR_BAD_JSON;
   if (c == 200) {
@@ -189,13 +183,7 @@ static int fetch_printers(const String &url, const String &key)
   if (url.startsWith("https://")) return ERR_HTTPS;
   ResponseClient client;
   HTTPClient http;
-  if (!http.begin(client, url + "/api/v1/printers/")) return ERR_BAD_URL;
-  http.useHTTP10(true);
-  http.setConnectTimeout(3000);
-  http.setTimeout(5000);
-  http.setUserAgent(FW_USER_AGENT);
-  http.addHeader("X-API-Key", key);
-  http.addHeader("Accept", "application/json");
+  if (!begin_request(http, client, url + "/api/v1/printers/", key)) return ERR_BAD_URL;
   int c = http.GET();
   if (client.exceeded()) c = ERR_BAD_JSON;
   if (c == 200) {

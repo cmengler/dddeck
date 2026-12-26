@@ -1,7 +1,9 @@
+// Asking Bambuddy over HTTP: every request is set up here, and what comes back is read in bounds.
 #pragma once
 #include <HTTPClient.h>
 #include "bambuddy/api.h"
 #include "bambuddy/response_json.h"
+#include "platform/version.h"
 
 // HTTPClient reads response headers one byte at a time through Stream. Bound that
 // phase too, including responses that never finish a header line.
@@ -63,6 +65,18 @@ public:
     return i;
   }
 };
+
+// `url` is the whole address. False when it isn't one.
+inline bool begin_request(HTTPClient &http, WiFiClient &client, const String &url, const String &key) {
+  if (!http.begin(client, url)) return false;
+  http.useHTTP10(true); // no chunked encoding, so the body can be parsed straight off the socket
+  http.setConnectTimeout(3000);
+  http.setTimeout(5000);
+  http.setUserAgent(FW_USER_AGENT); // so Bambuddy's log says which firmware asked
+  http.addHeader("X-API-Key", key);
+  http.addHeader("Accept", "application/json");
+  return true;
+}
 
 // A list of any length, one object at a time.
 inline int read_list(HTTPClient &http, const JsonDocument &filter, EachFn each, void *ctx) {

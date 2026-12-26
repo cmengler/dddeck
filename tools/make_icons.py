@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns the SVG icons in tools/icons/ into src/icons.c.
+"""Turns the SVG icons in tools/icons/ into src/ui/icons.c.
 
 Each icon becomes an 8-bit alpha mask (the UI picks the colour). Plain Python, no packages:
 it reads <path> and <rect> elements, flattens their curves and fills or strokes them with smoothing.
@@ -319,13 +319,13 @@ def main():
         "// Modified: the SVG paths are rasterised into 8-bit alpha masks.\n"
         "// spool: drawn for this project. print and nfc: outline icons from the 480 home mockup.\n"
         "// queue, trash, edit, arrows, users, clock, calendar, rotate_ccw, chevron_right, close, check: Lucide, ISC License, see tools/icons/LUCIDE-LICENSE.txt.\n"
-        '#include "icons.h"\n'
+        '#include "ui/icons.h"\n'
     ]
     for name, (file, size) in ICONS.items():
         view, polys, stroke = read_svg(ROOT / "tools" / "icons" / file)
         rows = rasterise_stroke(view, polys, size, stroke) if stroke else rasterise(view, polys, size)
         parts.append(c_array(name, rows))
-    out = ROOT / "src" / "icons.c"
+    out = ROOT / "src" / "ui" / "icons.c"
     out.write_text("\n".join(parts))
     print(f"wrote {out}")
 

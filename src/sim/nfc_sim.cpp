@@ -1,4 +1,4 @@
-#include "nfc.h"
+#include "platform/nfc.h"
 
 static NfcScan pending;
 static bool have = false;

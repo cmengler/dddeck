@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns the Sora TTFs in tools/fonts/sora into LVGL fonts in src/fonts.
+"""Turns the Sora TTFs in tools/fonts/sora into LVGL fonts in src/ui/fonts.
 
 The 480x272 screens are drawn in Sora at the sizes in the mockup. Each weight/size
 pair is one file.
@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "fonts" / "sora"
-OUT = ROOT / "src" / "fonts"
+OUT = ROOT / "src" / "ui" / "fonts"
 
 # Mockup pixels at 480x272.
 SIZES = {

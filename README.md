@@ -10,9 +10,9 @@ also has a PN532 NFC reader, used on the Assign screen.
 
 The screens start on Home: Bambuddy link, fleet counts, Printers, Assign, Queue and Reset Device. The
 spool on a printer's screen opens Filament: its slots and the spool assigned to each. Tap one to
-assign, change or remove its spool on the Assign screen. Shared behaviour
-lives in `src/ui/logic/` and `src/ui/core/`. Pixel layout for this screen lives in
-`src/ui/480x272/`. Board pins and drivers are in [boards/README.md](boards/README.md).
+assign, change or remove its spool on the Assign screen. Each screen or flow has its own folder
+in `src/features/`, on top of the shared code in `src/ui/`, `src/bambuddy/` and
+`src/platform/`. Board pins and drivers are in [boards/README.md](boards/README.md).
 
 The wrench on a printer's screen opens Maintenance: its tasks, most urgent first. Tap one to
 see when it was last done and how often it repeats, and hold the button there to mark it done in
@@ -61,6 +61,7 @@ Live mode reads status and suppresses writes.
 
 ```bash
 pio test -e test
+python3 tools/check_layers.py   # which folder may include which, and styling outside the theme
 ```
 
 ## License

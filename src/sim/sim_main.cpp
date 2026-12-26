@@ -14,7 +14,7 @@
 // Buttons work with the mouse. Commands change the made-up state and print the request the
 // panel would send; nothing is ever sent anywhere, in live mode either.
 //
-// What is the panel's own code here: ui*.cpp, the parsing, the request building and the polling
+// What is the panel's own code here: app/, features/ and ui/, the parsing, the request building and the polling
 // round (poller.cpp). What is stood in for: the display and touch drivers, the background task
 // and HTTP (curl, in this thread), the LED, and Bambuddy itself in made-up mode.
 #include <SDL2/SDL.h>
@@ -31,24 +31,24 @@
 #include <string>
 #include <vector>
 
-#include "bambuddy_api.h"
-#include "bambuddy_parse.h"
-#include "checks.h"
-#include "display.h"
-#include "icons.h"
-#include "fw_check.h"
-#include "messages.h"
-#include "nfc.h"
-#include "poller.h"
-#include "print_queue.h"
-#include "job_edit.h"
-#include "ui/core/backlight.h"
-#include "scenarios.h"
-#include "setup_page.h"
-#include "spools.h"
-#include "ui.h"
-#include "ui/480x272/ui_home.h"
-#include "ui/480x272/ui_internal.h"
+#include "bambuddy/api.h"
+#include "bambuddy/parse.h"
+#include "sim/checks.h"
+#include "platform/display.h"
+#include "ui/icons.h"
+#include "features/setup/fw_check.h"
+#include "features/setup/messages.h"
+#include "platform/nfc.h"
+#include "bambuddy/poller.h"
+#include "bambuddy/print_queue.h"
+#include "bambuddy/job_edit.h"
+#include "ui/backlight.h"
+#include "sim/scenarios.h"
+#include "features/setup/setup_page.h"
+#include "bambuddy/spools.h"
+#include "app/ui_app.h"
+#include "features/home/home_screen.h"
+#include "ui/ui_internal.h"
 
 static Snapshot cur;
 static const int screenW = 480, screenH = 272;
@@ -1934,7 +1934,7 @@ static int run_shots(const std::string &dir)
     std::string text;
     bool bad;
   };
-  std::vector<Notice> notices = {{"Busy, try again", true}}; // ui.cpp's own, when the queue is full
+  std::vector<Notice> notices = {{"Busy, try again", true}}; // ui_app.cpp's own, when the queue is full
   for (Command c : {Command::Pause, Command::Resume, Command::Stop, Command::ClearPlate, Command::ClearErrors,
                     Command::ResumeQueue, Command::StartNext, Command::VerdictGood, Command::VerdictReject,
                     Command::PerformTask, Command::QueueStart, Command::QueueRemove, Command::QueueMove, Command::QueueEdit})
@@ -2028,7 +2028,7 @@ static int run_shots(const std::string &dir)
     if (!save(dir, file)) return 1;
   }
 
-  // Touch calibration: the four crosses, placed as calibrate.cpp places them.
+  // Touch calibration: the four crosses, placed as calibrate_esp32.cpp places them.
   const int inset = screenH / 12;
   const int cross[4][2] = {{inset, inset}, {screenW - 1 - inset, inset}, {screenW - 1 - inset, screenH - 1 - inset},
                            {inset, screenH - 1 - inset}};
@@ -2446,7 +2446,7 @@ struct StdPage : PageText {
   }
 };
 
-// The page in each state setup_web.cpp serves it in. The messages are that file's own words,
+// The page in each state setup_web_esp32.cpp serves it in. The messages are that file's own words,
 // copied: it needs the panel's web server, so it can't be built in here.
 static int run_web(const std::string &dir)
 {

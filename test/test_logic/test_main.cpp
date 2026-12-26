@@ -10,21 +10,21 @@
 #include <string>
 #include <vector>
 
-#include "bambuddy_api.h"
-#include "bambuddy_parse.h"
-#include "response_json.h"
-#include "fw_check.h"
-#include "poller.h"
-#include "print_queue.h"
-#include "job_edit.h"
-#include "setup_page.h"
-#include "touch_cal.h"
-#include "nfc_tag.h"
-#include "ui/logic/ui_assign.h"
-#include "ui/logic/ui_filament.h"
-#include "ui/logic/ui_logic.h"
-#include "ui/logic/ui_queue.h"
-#include "ui/logic/ui_jobedit.h"
+#include "bambuddy/api.h"
+#include "bambuddy/parse.h"
+#include "bambuddy/response_json.h"
+#include "features/setup/fw_check.h"
+#include "bambuddy/poller.h"
+#include "bambuddy/print_queue.h"
+#include "bambuddy/job_edit.h"
+#include "features/setup/setup_page.h"
+#include "platform/touch_cal.h"
+#include "platform/nfc_tag.h"
+#include "features/filament/assign_view.h"
+#include "features/filament/filament_text.h"
+#include "features/status/status_view.h"
+#include "features/queue/queue_text.h"
+#include "features/queue/job_edit_steps.h"
 
 static uint32_t now = 0;
 uint32_t millis() { return now; }

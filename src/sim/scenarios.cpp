@@ -1,5 +1,5 @@
-#include "scenarios.h"
-#include "bambuddy_parse.h"
+#include "sim/scenarios.h"
+#include "bambuddy/parse.h"
 
 #include <algorithm>
 #include <cstdio>

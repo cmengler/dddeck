@@ -25,11 +25,11 @@ wants `dio_opi` instead.
 |---|---|
 | `boards/jc4827w543.ini` | Chip, pins, screen size, which drivers |
 | `platformio.ini` | Shared flags, NV3041A / GT911 / XPT2046 drivers |
-| `src/board.h` | Checks the board's flags are complete; fails the build with a hint when not |
-| `src/drivers/` | NV3041A, GT911, XPT2046 |
-| `src/display.cpp` | Drivers to LVGL: draw buffer, touch with calibration, backlight |
-| `src/ui/core/`, `src/ui/logic/` | Shared widgets and screen decisions |
-| `src/ui/480x272/` | How the 480x272 screens are drawn |
+| `src/platform/board.h` | Checks the board's flags are complete; fails the build with a hint when not |
+| `src/platform/drivers/` | NV3041A, GT911, XPT2046 |
+| `src/platform/display_esp32.cpp` | Drivers to LVGL: draw buffer, touch with calibration, backlight |
+| `src/ui/` | Theme, fonts, icons and the shared widgets |
+| `src/features/` | One folder per screen or flow: what it decides, and how it is drawn |
 
 Look at the UI in the simulator before flashing: `pio run -e sim -t exec`.
 

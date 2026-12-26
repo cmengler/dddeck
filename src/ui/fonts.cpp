@@ -65,3 +65,24 @@ const lv_font_t *font_of(Text style)
 }
 
 const lv_font_t *symbol_font() { return &lv_font_montserrat_14; }
+
+// The Montserrat sizes built into this firmware (LV_FONT_MONTSERRAT_nn in the build flags),
+// smallest first.
+static const struct {
+  int size;
+  const lv_font_t *font;
+} built[] = {
+    {14, &lv_font_montserrat_14},
+    {16, &lv_font_montserrat_16},
+    {22, &lv_font_montserrat_22},
+    {32, &lv_font_montserrat_32},
+};
+
+const lv_font_t *plain_font(int units)
+{
+  const int want = px(units), count = sizeof(built) / sizeof(built[0]);
+  const lv_font_t *best = built[0].font;
+  for (int i = 1; i < count; i++)
+    if (built[i].size <= want) best = built[i].font;
+  return best;
+}

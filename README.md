@@ -10,9 +10,8 @@ also has a PN532 NFC reader, used on the Assign screen.
 
 The screens start on Home: Bambuddy link, fleet counts, Printers, Assign, Queue and Reset Device. The
 spool on a printer's screen opens Filament: its slots and the spool assigned to each. Tap one to
-assign, change or remove its spool on the Assign screen. Each screen or flow has its own folder
-in `src/features/`, on top of the shared code in `src/ui/`, `src/bambuddy/` and
-`src/platform/`. Board pins and drivers are in [boards/README.md](boards/README.md).
+assign, change or remove its spool on the Assign screen. Board pins and drivers are in
+[boards/README.md](boards/README.md).
 
 The wrench on a printer's screen opens Maintenance: its tasks, most urgent first. Tap one to
 see when it was last done and how often it repeats, and hold the button there to mark it done in
@@ -56,6 +55,26 @@ To view a real Bambuddy, set `BAMBUDDY_URL` and `BAMBUDDY_KEY`, then:
 ```
 
 Live mode reads status and suppresses writes.
+
+## Code
+
+| Folder | What is in it | May use |
+| --- | --- | --- |
+| `src/app/` | Start-up, and which screen is drawn when | everything below |
+| `src/features/` | A folder per screen or flow: home, printers, status, queue, filament, maintenance, setup | `ui`, `bambuddy`, `platform`, and its own folder |
+| `src/ui/` | Theme, fonts, components, navigator, buttons, notices | `bambuddy`, and `platform/display.h` |
+| `src/bambuddy/` | Reading Bambuddy, its commands, and the rules for sending one | itself; `platform` only in `*_esp32` files |
+| `src/platform/` | Display, touch, NFC, saved settings | itself |
+| `src/sim/` | The desktop simulator | everything |
+
+- A feature never includes another one. It opens the other's screen by name: `nav_open(ScreenId::Queue)`.
+- Colours, fonts and standard sizes come from `src/ui/theme.h`. Buttons, headers, page arrows, cards and the
+  other repeated parts are in `src/ui/components/`.
+- `*_screen.cpp` draws with LVGL, so the unit tests leave it out. `*_esp32.cpp` needs the hardware, so the
+  simulator leaves it out too. `platformio.ini` picks files by these endings.
+- Includes are written from `src/`: `#include "features/queue/queue_text.h"`.
+
+`tools/check_layers.py` checks these rules, and `tools/metrics.py` measures the code.
 
 ## Tests
 

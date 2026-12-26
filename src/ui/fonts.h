@@ -17,3 +17,5 @@ extern const lv_font_t sora_700_11, sora_700_12, sora_700_13, sora_700_14, sora_
 
 const lv_font_t *font_of(Text style);
 const lv_font_t *symbol_font(); // Montserrat, which has the arrows (LV_SYMBOL_*) that Sora lacks
+// Montserrat in units: the biggest built-in size that is no taller, or the smallest there is.
+const lv_font_t *plain_font(int units);

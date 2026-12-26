@@ -1,6 +1,7 @@
 // Sizes for this screen: the unit grid still used by filament, maintenance, printers,
 // messages and calibration, and the Montserrat sizes those screens pick.
 #include "ui/metrics.h"
+#include "ui/fonts.h"
 
 UiMetrics ui;
 
@@ -18,28 +19,6 @@ int print_px(int mockPx)
   return v >= 0 ? (v + 136) / 272 : -((-v + 136) / 272);
 }
 
-// The Montserrat sizes built into this firmware (LV_FONT_MONTSERRAT_nn in the build flags),
-// smallest first.
-static const struct {
-  int size;
-  const lv_font_t *font;
-} built[] = {
-    {14, &lv_font_montserrat_14},
-    {16, &lv_font_montserrat_16},
-    {22, &lv_font_montserrat_22},
-    {32, &lv_font_montserrat_32},
-};
-
-// The biggest built-in size that is no taller than `units`; the smallest there is when none fits.
-static const lv_font_t *font_for(int units)
-{
-  const int want = px(units), count = sizeof(built) / sizeof(built[0]);
-  const lv_font_t *best = built[0].font;
-  for (int i = 1; i < count; i++)
-    if (built[i].size <= want) best = built[i].font;
-  return best;
-}
-
 void ui_layout_begin(int w, int h)
 {
   ui.w = w;
@@ -50,8 +29,8 @@ void ui_layout_begin(int w, int h)
   ui.scale = sx < sy ? sx : sy;
   ui.uw = w * 256 / ui.scale;
   ui.uh = h * 256 / ui.scale;
-  ui.tiny = font_for(12);
-  ui.small = font_for(14);
-  ui.medium = font_for(20);
-  ui.large = font_for(28);
+  ui.tiny = plain_font(12);
+  ui.small = plain_font(14);
+  ui.medium = plain_font(20);
+  ui.large = plain_font(28);
 }

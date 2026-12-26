@@ -6,10 +6,7 @@
 No feature includes another one, and only *_esp32 files in bambuddy/ may use platform/.
 Colour codes and direct font choices belong in ui/theme.h, ui/fonts.* and ui/components/.
 
-tools/layer_exceptions.txt lists what broke these rules when they were introduced. The check
-fails on anything new, and on a listed exception that is gone, so the list only gets shorter.
-
-Usage: python3 tools/check_layers.py [--update]     --update rewrites the list
+Usage: python3 tools/check_layers.py
 """
 import collections
 import re
@@ -18,7 +15,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
-LIST = ROOT / "tools" / "layer_exceptions.txt"
 MAY_USE = {
     "app": {"app", "features", "ui", "bambuddy", "platform"},
     "features": {"ui", "bambuddy", "platform"},  # and its own folder
@@ -71,25 +67,11 @@ def problems():
 
 
 def main():
-    now = problems()
-    if "--update" in sys.argv:
-        LIST.write_text("".join(f"{n} {what}\n" for what, n in sorted(now.items())), encoding="utf-8")
-        print(f"wrote {len(now)} exceptions to {LIST.relative_to(ROOT)}")
-        return 0
-    listed = collections.Counter()
-    for line in LIST.read_text(encoding="utf-8").splitlines() if LIST.exists() else []:
-        n, what = line.split(" ", 1)
-        listed[what] = int(n)
-    bad = 0
-    for what in sorted(now | listed):
-        if now[what] > listed[what]:
-            print(f"not allowed: {what} ({now[what]}, listed {listed[what]})")
-            bad += 1
-        elif now[what] < listed[what]:
-            print(f"fixed, so shorten the list with --update: {what} ({now[what]}, listed {listed[what]})")
-            bad += 1
-    print(f"{bad} problems; {len(listed)} listed exceptions")
-    return 1 if bad else 0
+    found = problems()
+    for what, n in sorted(found.items()):
+        print(f"not allowed: {what} ({n})")
+    print(f"{len(found)} problems")
+    return 1 if found else 0
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ OUT = ROOT / "src" / "ui" / "fonts"
 # Mockup pixels at 480x272.
 SIZES = {
     400: [11, 12, 13, 14],
-    600: [10, 11, 12, 13, 14, 15, 16, 17],
+    600: [10, 11, 12, 13, 14, 16],
     700: [11, 12, 13, 14, 17, 22, 24, 28, 34],
 }
 WEIGHT_FILE = {400: "Sora-Regular.ttf", 600: "Sora-SemiBold.ttf", 700: "Sora-Bold.ttf"}

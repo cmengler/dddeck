@@ -110,7 +110,7 @@ static void draw_hold(const char *words, const lv_image_dsc_t *glyph, const Hold
   UiButton &b = btnDone.b;
   ui_button_set(b, words, Kind::Quiet, true, Icon::None, (uint64_t)(uint32_t)task.id);
   ui_button_enable(b, on);
-  ui_outline_button(b, look.border, look.ink, Text::Title);
+  ui_outline_button(b, look.border, look.ink, Text::Button);
   lv_obj_set_style_text_color(b.btn, lv_color_hex(look.ink), 0); // for hold_ink to go back to
   if (look.filled) {
     lv_obj_set_style_bg_opa(b.btn, LV_OPA_COVER, 0);

@@ -342,7 +342,7 @@ static void draw_remove()
   const bool under = ui_pending(Command::QueueRemove, id);
   ui_button_set(btnCancel, "Cancel", Kind::Quiet, false);
   ui_button_enable(btnCancel, !under);
-  ui_outline_button(btnCancel, C_PRINT_QUIET, under ? C_PRINT_OFF : C_PRINT_QUIET_TEXT, Text::ButtonSmall);
+  ui_outline_button(btnCancel, C_PRINT_QUIET, under ? C_PRINT_OFF : C_PRINT_QUIET_TEXT, Text::Button);
   lv_obj_center(btnCancel.label);
   draw_button(btnConfirm, under ? "Removing..." : "Remove", &icon_hold, Kind::Stop,
               !ui_busy() && info.state == QueueState::Ready, id);

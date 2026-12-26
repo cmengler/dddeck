@@ -49,7 +49,7 @@ enum class Text : uint8_t {
   CellTitle,   // the name in a narrow cell
   Mark,        // a slot's name, a place in the queue
   Pill,
-  Button, ButtonMedium, ButtonSmall, // the words on a button
+  Button,      // the words on a button
   Value,       // a time or an amount
   Label, LabelSmall, LabelTiny, // short words beside or under something
   Caps,        // a kicker in capitals

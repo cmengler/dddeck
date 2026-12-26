@@ -101,7 +101,7 @@ static void next_button(lv_obj_t *parent, const char *label, void (*fire)(UiButt
   make_button(btnNext, parent, fire, 0, INNER_W - NEXT_W, FOOT_Y, NEXT_W, FOOT_H);
   ui_button_set(btnNext.b, label, Kind::Neutral, false);
   ui_button_enable(btnNext.b, on);
-  ui_fill_button(btnNext.b, on ? C_PRINT_PAUSE : C_NEXT_OFF, on ? C_TEXT : C_PRINT_OFF, Text::ButtonMedium);
+  ui_fill_button(btnNext.b, on ? C_PRINT_PAUSE : C_NEXT_OFF, on ? C_TEXT : C_PRINT_OFF, Text::Button);
   ui_place_icon(btnNext.b, btnNext.icon, nullptr, C_TEXT);
 }
 
@@ -112,7 +112,7 @@ static void outline_button(lv_obj_t *parent, const char *label, void (*fire)(UiB
   place_button(btnCancel, x, FOOT_Y, w, FOOT_H);
   ui_button_set(btnCancel, label, Kind::Quiet, false);
   ui_button_enable(btnCancel, on);
-  ui_outline_button(btnCancel, C_PRINT_QUIET, on ? C_PRINT_QUIET_TEXT : C_PRINT_OFF, Text::ButtonSmall);
+  ui_outline_button(btnCancel, C_PRINT_QUIET, on ? C_PRINT_QUIET_TEXT : C_PRINT_OFF, Text::Button);
 }
 
 // ---------------------------------------------------------------- what a tap does

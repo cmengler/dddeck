@@ -347,7 +347,7 @@ static void draw_number(lv_obj_t *b)
 
   lv_obj_t *show = part(b, 0, BODY_H - showH, w, showH);
   paint(show, v.go ? C_PRINT_PAUSE : C_PRINT_BG, v.go ? C_PRINT_PAUSE : C_PRINT_TRACK, 10);
-  lv_obj_center(text(show, Text::ButtonMedium, v.go ? C_WHITE : C_PRINT_DIM, v.button));
+  lv_obj_center(text(show, Text::Button, v.go ? C_WHITE : C_PRINT_DIM, v.button));
   if (v.go) on_tap(show, number_show, 0);
 
   const int keyW = (padW - 2 * GAP) / 3, keyH = (BODY_H - 3 * GAP) / 4;

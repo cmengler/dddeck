@@ -366,7 +366,7 @@ static void style_action(UiButton &b, lv_obj_t *icon, const Action &a, bool lock
 
   uint32_t text = C_TEXT;
   if (a.kind == Kind::Stop) {
-    ui_outline_button(b, C_PRINT_STOP, C_PRINT_STOP_TEXT, Text::ButtonSmall);
+    ui_outline_button(b, C_PRINT_STOP, C_PRINT_STOP_TEXT, Text::Button);
     text = C_PRINT_STOP_TEXT;
   } else if (a.kind == Kind::Quiet) {
     ui_outline_button(b, C_PRINT_QUIET, C_PRINT_QUIET_TEXT, Text::Button);

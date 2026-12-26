@@ -82,11 +82,11 @@ void draw_button(IconButton &k, const char *text, const lv_image_dsc_t *glyph, K
   if (hold) {
     uint32_t border = !on ? C_PRINT_TRACK : kind == Kind::Stop ? C_PRINT_STOP : C_PRINT_PAUSE;
     color = !on ? C_PRINT_OFF : kind == Kind::Stop ? C_PRINT_STOP_TEXT : C_PRINT_BTN_TEXT;
-    ui_outline_button(k.b, border, color, kind == Kind::Stop ? Text::ButtonMedium : Text::ButtonSmall);
+    ui_outline_button(k.b, border, color, Text::Button);
   } else {
     if (!on) color = C_PRINT_OFF;
     quiet_look(k.b, color);
-    lv_obj_set_style_text_font(k.b.label, font_of(Text::ButtonSmall), 0);
+    lv_obj_set_style_text_font(k.b.label, font_of(Text::Button), 0);
   }
   ui_place_icon(k.b, k.icon, glyph, color);
 }

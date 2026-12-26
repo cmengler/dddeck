@@ -26,9 +26,9 @@ static const lv_font_t *sora_font(int weight, int mockPx)
     return pick(want, f, s, 4);
   }
   if (weight == 600) {
-    static const lv_font_t *f[] = {&sora_600_10, &sora_600_11, &sora_600_12, &sora_600_13, &sora_600_14, &sora_600_15, &sora_600_16, &sora_600_17};
-    static const int s[] = {10, 11, 12, 13, 14, 15, 16, 17};
-    return pick(want, f, s, 8);
+    static const lv_font_t *f[] = {&sora_600_10, &sora_600_11, &sora_600_12, &sora_600_13, &sora_600_14, &sora_600_16};
+    static const int s[] = {10, 11, 12, 13, 14, 16};
+    return pick(want, f, s, 6);
   }
   static const lv_font_t *f[] = {&sora_700_11, &sora_700_12, &sora_700_13, &sora_700_14, &sora_700_17,
                                 &sora_700_22, &sora_700_24, &sora_700_28, &sora_700_34};
@@ -48,9 +48,7 @@ const lv_font_t *font_of(Text style)
   case Text::CellTitle:    return sora_font(700, 13);
   case Text::Mark:         return sora_font(700, 12);
   case Text::Pill:         return sora_font(700, 11);
-  case Text::Button:       return sora_font(600, 17);
-  case Text::ButtonMedium: return sora_font(600, 16);
-  case Text::ButtonSmall:  return sora_font(600, 15);
+  case Text::Button:       return sora_font(600, 16);
   case Text::Value:        return sora_font(600, 14);
   case Text::Label:        return sora_font(600, 13);
   case Text::LabelSmall:   return sora_font(600, 12);

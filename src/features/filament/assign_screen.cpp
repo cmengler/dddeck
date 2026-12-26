@@ -256,7 +256,7 @@ static void build()
 
   assignBtn = part(box, PAD, BTN_Y, INNER_W, BTN_H);
   on_tap(assignBtn, assign_tap, 0);
-  assignLbl = text(assignBtn, Text::ButtonMedium, C_PRINT_OFF, "");
+  assignLbl = text(assignBtn, Text::Button, C_PRINT_OFF, "");
   lv_obj_center(assignLbl);
   make_button(btnRemove, box, remove_fire, 0, PAD, BTN_Y, REMOVE_W, BTN_H);
 }

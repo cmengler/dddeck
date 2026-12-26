@@ -152,9 +152,7 @@ static void draw(const Snapshot &, const Roster &)
     if (!on) continue;
     const PrinterCard &p = roster.printers[w.first + i];
     tileId[i] = p.id;
-    const bool picked = p.id == highlightId || p.id == openingId;
-    draw_printer_tile(tile[i], i, w.pages, p, picked, true);
-    if (picked) paint(tile[i].box, C_INFO_BG, C_PRINT_BLUE, CARD_R);
+    draw_printer_tile(tile[i], i, w.pages, p, p.id == highlightId || p.id == openingId, true);
     ui_show(tile[i].pill, p.pill == PrinterPill::Paused || p.pill == PrinterPill::Error);
   }
 }

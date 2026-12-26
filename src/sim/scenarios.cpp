@@ -1,5 +1,8 @@
-#include "scenarios.h"
-#include "bambuddy_parse.h"
+#include "sim/scenarios.h"
+#include "bambuddy/parse.h"
+#include "bambuddy/command_rules.h"
+#include "bambuddy/printer_state.h"
+#include "bambuddy/text.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -467,7 +470,7 @@ static Snapshot slots_none()
   return s;
 }
 
-// ---- maintenance lists (opened by the screenshot run, see sim_main.cpp)
+// ---- maintenance lists (opened by the screenshot run, see shots.cpp)
 
 static Snapshot tasks_none()
 {

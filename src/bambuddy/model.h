@@ -1,0 +1,277 @@
+// What the panel knows about Bambuddy: its printers, queue, spools and tasks, and the commands it
+// can be sent. Only types here, and nothing that needs the network or JSON.
+#pragma once
+#include <Arduino.h>
+
+// What a maintenance task is counted in: print hours, calendar days, prints, grams of filament.
+enum class TaskUnit : uint8_t { Hours, Days, Prints, Grams };
+
+// One maintenance task for this printer, as Bambuddy tracks it.
+struct Task {
+  uint32_t lastPerformed = 0;
+  int id = 0;
+  float left = 0;     // in `unit`, until due; negative when overdue
+  char name[48] = "";
+  uint8_t level = 0;  // 0 fine, 1 due soon, 2 due
+  TaskUnit unit = TaskUnit::Hours;
+  bool timed = true;  // false when Bambuddy didn't say how much is left: `left` means nothing then
+  bool unitKnown = true; // false for a unit this panel doesn't know: `unit` and the numbers in it mean nothing then
+  bool performed = false; // it has been done at least once
+  float interval = 0; // in `unit`; 0 when Bambuddy gave none
+  float since = -1;   // in `unit`, since it was last done; -1 when Bambuddy didn't say
+};
+
+static const int MAX_TASKS = 12;
+static const int MAX_ERRORS = 3; // kept to read on the screen; the count can be higher
+static const int MAX_MORE = 2;   // queued jobs shown after the next one
+
+// A place a spool can sit: a tray of an AMS, or an external holder. `ams` is Bambuddy's own
+// number for the unit (0-3 an AMS, 128 and up an AMS HT, 255 the external holders).
+struct Slot {
+  uint8_t ams = 0, tray = 0;
+  char type[12] = "";   // what the printer says is in it ("PETG"); empty when nothing is
+  bool empty = false;   // explicitly absent according to the printer
+  uint32_t rgb = 0;     // its colour, as the printer has it
+};
+static const int MAX_SLOTS = 18; // four AMS of four, and two external
+static const int EXTERNAL_AMS = 255;
+
+// A spool from Bambuddy's inventory that Bambuddy has put in one of this printer's slots.
+struct Assignment {
+  uint8_t ams = 0, tray = 0;
+  int spoolId = 0;
+  char name[36] = "";   // "Bambu Lab Black", as the spool list words it
+  int remainG = -1;     // grams left; -1 when Bambuddy doesn't know
+};
+
+// One command's two numbers hold a slot as one: see Command::AssignSpool.
+inline int slot_code(int ams, int tray) { return ams * 16 + tray; }
+inline int slot_ams(int code) { return code / 16; }
+inline int slot_tray(int code) { return code % 16; }
+
+// A queued job after the next one: just enough to list it.
+struct QueuedJob {
+  char name[48] = "";
+  int seconds = 0;
+};
+
+struct Snapshot {
+  uint32_t seq = 0;        // goes up on every poll; the UI redraws when it changes
+  int printerId = 0;       // the Bambuddy printer this panel shows
+  bool reachable = false;  // Bambuddy answered the last status request (or missed only one)
+  bool everReachable = false; // it has answered at least once: the fields below hold a real status
+  int lostSec = 0;         // seconds since it last answered, while it doesn't
+  int httpCode = 0;        // last status HTTP code (or a negative client error)
+
+  bool connected = false;  // Bambuddy is connected to the printer
+  char name[24] = "";
+  char state[16] = "";     // RUNNING, PAUSE, FINISH, FAILED, IDLE, PREPARE, SLICING, ...
+  char job[64] = "";
+  int currentArchive = 0;
+  uint32_t fileIdentity = 0; // full server filename, before shortening it for display
+  char stage[32] = "";     // current stage name, when the printer reports one
+  float progress = 0;      // 0..100
+  int remainingMin = 0;    // minutes, as the printer reports it
+  int layer = 0;
+  int totalLayers = 0;
+  float nozzle = 0, bed = 0, chamber = 0;
+  bool awaitingPlateClear = false;
+  uint32_t errorIdentity = 0;
+  int errorCount = 0;      // HMS errors that count as a problem (see hms_counts)
+  char errors[MAX_ERRORS][96] = {}; // the first few, description or code
+
+  // Bambuddy's "require plate clear" setting. Its plate-clear gate is only shown when this is
+  // on and has been read successfully.
+  bool settingsKnown = false, queueKnown = false, lastPrintKnown = false;
+  bool requirePlateClear = false;
+
+  int queued = 0;          // pending queue items for this printer (its own and "any <model>")
+  int nextId = 0;          // first pending item, 0 when none
+  bool nextManual = false; // it waits for a manual start
+  bool nextAssigned = false; // it is assigned to this printer, not to "any <model>"
+  char nextName[64] = "";
+  int nextSeconds = 0;
+  char nextWhy[72] = "";   // Bambuddy's reason the next job hasn't started, when it gives one
+  char nextBy[20] = "";    // who queued it, when Bambuddy knows
+  QueuedJob more[MAX_MORE]; // the jobs after it, in order
+  int moreCount = 0;
+  char jobBy[20] = "";     // who queued the print under way, when it came from the queue
+  // The queue item Bambuddy counts as printing on this printer. Bambuddy says so from the
+  // moment it has sent the job, which is before the printer says it is doing anything.
+  int runningId = 0;
+  char runningName[64] = "";
+  bool sending = false;    // that job has been sent and the printer has not taken it up yet
+  uint32_t heldIdentity = 0;
+  int held = 0;            // items Bambuddy skipped because the previous print failed
+
+  // Bambuddy's "ask for outcome": the last print waits for a good / bad answer.
+  bool verdictPending = false;
+  int archiveId = 0;       // the print to answer for
+  int runId = 0;
+
+  // Maintenance, most urgent first. Refreshed about once a minute.
+  bool tasksKnown = false; // Bambuddy has answered at least once
+  Task tasks[MAX_TASKS];
+  int taskCount = 0;
+  int tasksDue = 0;
+  int tasksWarn = 0;
+
+  // Filament: the printer's slots, and which inventory spool Bambuddy has in each.
+  Slot slots[MAX_SLOTS];
+  int slotCount = 0;
+  Assignment assigned[MAX_SLOTS];
+  int assignedCount = 0;
+  bool assignedKnown = false; // Bambuddy has answered about assignments at least once
+
+  uint32_t answeredRequest = 0, settledRequest = 0;
+  uint32_t toastSeq = 0;   // goes up when a command finishes
+  char toast[40] = "";     // its result, to show briefly
+  bool toastBad = false;   // the command failed
+};
+
+// One row of the printer list. The list polls a narrow status, not the whole Snapshot.
+enum class PrinterPill : uint8_t { Printing, Paused, Error, Idle, Offline };
+
+struct PrinterCard {
+  int id = 0;
+  char name[24] = "";
+  char model[51] = ""; // as Bambuddy stores it; empty when the printer has none
+  char job[48] = ""; // the file, without its extension; the screen words an idle row itself
+  float progress = 0; // 0..100
+  int remainingMin = 0;
+  PrinterPill pill = PrinterPill::Offline;
+};
+
+static const int MAX_PRINTERS = 16; // the same cap as the setup page's suggestions
+
+struct Roster {
+  uint32_t seq = 0;    // goes up when a list attempt finishes; the screen redraws then
+  bool attempted = false; // a list request has finished, whether or not it worked
+  bool known = false;  // the list request succeeded; `count` is then everyone the key can see
+  int count = 0;
+  int connected = 0;   // pills other than Offline
+  int printing = 0;
+  int errors = 0;
+  PrinterCard printers[MAX_PRINTERS];
+};
+
+enum class Command : uint8_t {
+  Pause,
+  Resume,
+  Stop,
+  ClearPlate,
+  ClearErrors,
+  ResumeQueue,
+  StartNext,     // arg: the queue item shown on screen
+  VerdictGood,   // arg: archive id, arg2: run id (0 when none)
+  VerdictReject, // as VerdictGood
+  PerformTask,   // arg: the task's id
+  AssignSpool,   // arg: the spool's id, arg2: slot_code() of where it goes
+  UnassignSpool, // arg2: slot_code() of the slot to empty
+  LoadSpools,    // not sent anywhere: asks the background task to read the spool list again
+  // The Queue screen's, for any printer's job. arg: the queue item.
+  QueueStart,    // releases a staged job
+  QueueRemove,
+  QueueMove,     // arg2: -1 one place up, 1 one place down
+  QueueEdit,     // saves what bambuddy_job_changes was given
+  // Not sent anywhere, as LoadSpools: reads for the edit screens (job_edit.h).
+  LoadJob,       // arg: the queue item
+  LoadTrays,     // arg: the printer whose slots the job could use
+};
+inline bool is_queue_command(Command c)
+{
+  return c == Command::QueueStart || c == Command::QueueRemove || c == Command::QueueMove || c == Command::QueueEdit;
+}
+
+// A command and the ids it acts on, as the screen showed them when it was pressed.
+struct Job {
+  Command cmd;
+  int arg;
+  int arg2;
+};
+
+struct CommandTarget {
+  int printer, item, related;
+  uint32_t file;
+  int next;
+  bool operator==(const CommandTarget &other) const {
+    return printer == other.printer && item == other.item && related == other.related && file == other.file && next == other.next;
+  }
+};
+
+// ---- the whole queue, for the Queue screen (print_queue.h)
+
+static const int MAX_QUEUE = 60; // jobs kept; more are only counted
+static const int QUEUE_COLOURS = 4;
+
+enum class QueueKind : uint8_t { Printing, Next, Waiting, Staged, Scheduled };
+enum class QueueState : uint8_t { None, Ready, Failed };
+
+struct QueueItem {
+  int id = 0;
+  int printerId = 0;     // 0: not tied to one printer
+  int position = 0;
+  int seconds = 0;       // print time; 0 when Bambuddy doesn't know
+  int startsIn = 0;      // Scheduled: seconds until then; -1 when the time can't be told
+  QueueKind kind = QueueKind::Waiting;
+  bool anyModel = false; // any printer of `model`
+  bool filamentShort = false;
+  uint8_t colours = 0;
+  uint32_t rgb[QUEUE_COLOURS] = {};
+  char name[64] = "";
+  char printer[24] = "";
+  char model[24] = "";   // what it was sliced for
+  char why[64] = "";     // Bambuddy's reason it hasn't started, when it gives one
+};
+
+struct QueueInfo {
+  QueueState state = QueueState::None;
+  int code = 0;     // of the last read: an HTTP code or a client error
+  uint32_t seq = 0; // goes up on every read
+  int total = 0;    // printing and pending, also those not kept
+  int pending = 0, staged = 0, scheduled = 0;
+};
+
+struct QueueStore {
+  QueueItem *items = nullptr; // allocated by the first read, and kept
+  int count = 0;
+  int misses = 0;             // reads in a row that failed
+  QueueInfo info;
+};
+
+// One job with its surroundings, for its own screen.
+struct QueueView {
+  QueueItem item;
+  int index = 0;            // in the list, from 0
+  int above = 0, below = 0; // the jobs it can trade places with; 0 for none
+  bool whole = true;        // every job is in the list, so places can be changed
+};
+
+// ---- the spool inventory (spools.h)
+
+static const int SPOOL_MATERIAL = 20;
+
+// The colours a list can be narrowed to. A name such as "Galaxy Black" says which; where it
+// doesn't, the colour itself does.
+struct SpoolColour {
+  const char *name;
+  uint32_t rgb; // to show it by
+};
+static const int SPOOL_COLOURS = 11;
+static const int ANY_COLOUR = -1;
+
+struct Spool {
+  int id = 0;
+  char material[SPOOL_MATERIAL] = ""; // "PLA Flexible"
+  char name[36] = "";                 // brand and colour: "Bambu Lab Black"
+  int8_t colour = ANY_COLOUR;         // in spool_colours
+  uint32_t rgb = 0;
+  int remainG = -1;                   // grams left; -1 when Bambuddy doesn't know
+};
+
+enum class SpoolState : uint8_t { None, Loading, Ready, Failed };
+
+struct SpoolMaterial {
+  char name[SPOOL_MATERIAL] = "";
+  int count = 0;
+};

@@ -1,4 +1,4 @@
-// 480x272 home: Bambuddy connection, fleet counts, Printers and Queue.
+// 480x272 home: Bambuddy connection, fleet counts, Printers, Assign and Queue.
 #pragma once
 #include "bambuddy.h"
 

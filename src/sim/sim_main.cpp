@@ -26,6 +26,7 @@
 #include <chrono>
 #include <cctype>
 #include <sys/stat.h>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,7 @@
 #include "icons.h"
 #include "fw_check.h"
 #include "messages.h"
+#include "nfc.h"
 #include "poller.h"
 #include "print_queue.h"
 #include "job_edit.h"
@@ -181,14 +183,14 @@ static void make_inventory()
   static const struct {
     const char *material, *brand;
   } kinds[] = {{"PLA", "Bambu Lab"}, {"PLA", "Prusament"}, {"PLA", "eSun"},      {"PETG", "Prusament"},
-               {"PETG", "Bambu Lab"}, {"ABS", "Bambu Lab"}, {"TPU", "Polymaker"}, {"PA6-CF", "Polymaker"}};
+               {"PETG", "Bambu Lab"}, {"ABS", "Bambu Lab"}, {"TPU", "Polymaker"}, {"PA6-CF", "Polymaker"},
+               {"PLA Flexible", "ELEGOO"}, {"PLA Flexible", "SUNLU"}, {"PLA Flexible", "eSun"}, {"PLA Flexible", "Bambu Lab"}};
   static const struct {
     const char *name;
     uint32_t rgb;
   } colours[] = {{"Jade White", 0xF5F5F0}, {"Galaxy Black", 0x101010}, {"Fire Engine Red", 0xC12E1F},
                  {"Azure Blue", 0x2F6FDB}, {"Grass Green", 0x1F8A3B},  {"Signal Yellow with a long name", 0xF2C037}};
-  if (!inventory.items) inventory.items = (Spool *)calloc(MAX_SPOOLS, sizeof(Spool));
-  inventory.count = 0;
+  inventory.count = inventory.total = 0;
   int id = 1;
   for (const auto &k : kinds)
     for (const auto &c : colours) {
@@ -196,30 +198,53 @@ static void make_inventory()
         id++;
         continue;
       }
-      Spool &sp = inventory.items[inventory.count++];
-      sp = Spool();
-      sp.id = id++;
-      snprintf(sp.material, sizeof(sp.material), "%s", k.material);
-      spool_name(sp.name, sizeof(sp.name), k.brand, nullptr, c.name);
-      sp.rgb = c.rgb;
-      sp.remainG = id % 9 == 0 ? -1 : id % 11 == 0 ? 0 : (id * 137) % 1000;
+      JsonDocument o;
+      char rgba[12];
+      snprintf(rgba, sizeof(rgba), "%06XFF", (unsigned)c.rgb);
+      o["id"] = id++;
+      o["material"] = k.material;
+      o["brand"] = k.brand;
+      o["color_name"] = c.name;
+      o["rgba"] = rgba;
+      if (id % 9 != 0) {
+        o["label_weight"] = 1000;
+        o["weight_used"] = id % 11 == 0 ? 1000 : 1000 - (id * 137) % 1000;
+      }
+      spools_add(inventory, o.as<JsonObjectConst>());
     }
-  inventory.total = inventory.count;
 }
 
-int bambuddy_spools(const char *material, int offset, Spool *out, int max, int &total, SpoolState &state)
+int bambuddy_spools(const char *material, int colour, int offset, Spool *out, int max, int &total, SpoolState &state)
 {
   state = inventory.state;
   if (state != SpoolState::Ready) {
     total = 0;
     return 0;
   }
-  return spools_page(inventory, material, offset, out, max, total);
+  return spools_page(inventory, material, colour, offset, out, max, total);
 }
 
-int bambuddy_spool_materials(char out[][SPOOL_MATERIAL], int max)
+int bambuddy_spools_numbered(int number, int offset, Spool *out, int max, int &total)
+{
+  total = 0;
+  return inventory.state == SpoolState::Ready ? spools_numbered(inventory, number, offset, out, max, total) : 0;
+}
+
+SpoolState bambuddy_spool_state() { return inventory.state; }
+
+int bambuddy_spool_materials(SpoolMaterial *out, int max)
 {
   return inventory.state == SpoolState::Ready ? spools_materials(inventory, out, max) : 0;
+}
+
+int bambuddy_spool_colours(const char *material, int out[SPOOL_COLOURS])
+{
+  return spools_count_colours(inventory, material, out);
+}
+
+bool bambuddy_spool(int id, Spool &out)
+{
+  return inventory.state == SpoolState::Ready && spools_find(inventory, id, out);
 }
 
 // ---------------------------------------------------------------- made-up print queue
@@ -366,6 +391,7 @@ static int fetch_mock_job(const char *path, JsonDocument &doc, const JsonDocumen
 }
 
 static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter, void *);
+static int fetch_list(const char *path, const JsonDocument &filter, EachFn each, void *eachCtx, void *);
 
 static void read_job_asked()
 {
@@ -523,7 +549,8 @@ bool bambuddy_send(Command c, int arg, int arg2, CommandTarget, uint32_t request
 static void bambuddy_tick()
 {
   if (inventory.state == SpoolState::Loading && millis() - spoolsAskedAt >= (uint32_t)spoolsReadyAfterMs) {
-    if (spoolsFail) inventory.state = SpoolState::Failed;
+    if (live) poll_spools(inventory, fetch_list, nullptr);
+    else if (spoolsFail) inventory.state = SpoolState::Failed;
     else {
       make_inventory();
       inventory.state = SpoolState::Ready;
@@ -583,23 +610,28 @@ static bool digits(const std::string &s)
   return true;
 }
 
+struct StreamReader {
+  std::istream &in;
+  int read() { return in.get(); }
+};
+
 static size_t receive_body(char *data, size_t size, size_t count, void *ctx)
 {
   auto &body = *static_cast<std::string *>(ctx);
   const size_t bytes = size * count;
-  if (bytes > 512 * 1024 - body.size()) return 0;
+  if (bytes > 2 * 1024 * 1024 - body.size()) return 0;
   body.append(data, bytes);
   return bytes;
 }
 
-static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter, void *)
+static int get(const char *path, std::string &body)
 {
   CURL *curl = curl_easy_init();
   if (!curl) return ERR_NO_MEMORY;
   std::string key = "X-API-Key: " + env("BAMBUDDY_KEY");
   curl_slist *headers = curl_slist_append(nullptr, key.c_str());
   if (!headers) { curl_easy_cleanup(curl); return ERR_NO_MEMORY; }
-  std::string body, url = env("BAMBUDDY_URL") + path;
+  std::string url = env("BAMBUDDY_URL") + path;
   curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
   curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
   curl_easy_setopt(curl, CURLOPT_NOPROXY, "*");
@@ -612,8 +644,23 @@ static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter
   curl_easy_cleanup(curl);
   curl_slist_free_all(headers);
   if (result != CURLE_OK) return result == CURLE_WRITE_ERROR ? ERR_BAD_JSON : -1;
-  if (code == 200 && deserializeJson(doc, body, DeserializationOption::Filter(filter))) return ERR_BAD_JSON;
   return static_cast<int>(code);
+}
+
+static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter, void *)
+{
+  std::string body;
+  const int code = get(path, body);
+  return code == 200 && deserializeJson(doc, body, DeserializationOption::Filter(filter)) ? ERR_BAD_JSON : code;
+}
+
+static int fetch_list(const char *path, const JsonDocument &filter, EachFn each, void *eachCtx, void *)
+{
+  std::string body;
+  const int code = get(path, body);
+  std::istringstream in(body);
+  auto reader = StreamReader{in};
+  return code == 200 && !read_each(reader, filter, each, eachCtx) ? ERR_BAD_JSON : code;
 }
 
 // ---------------------------------------------------------------- screenshots
@@ -819,6 +866,25 @@ static lv_obj_t *find_label_text(lv_obj_t *o, const char *text)
   for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++)
     if (lv_obj_t *found = find_label_text(lv_obj_get_child(o, i), text)) return found;
   return nullptr;
+}
+
+// Tags for the N and S keys, and for the pictures.
+extern bool simNfc;
+
+static void scan_printer()
+{
+  NfcScan scan;
+  scan.kind = NfcKind::Printer;
+  scan.id = 1;
+  nfc_inject(scan);
+}
+
+static void scan_spool()
+{
+  NfcScan scan;
+  scan.kind = NfcKind::Spool;
+  scan.id = 3;
+  nfc_inject(scan);
 }
 
 static lv_point_t label_target(const char *text)
@@ -1252,6 +1318,119 @@ static int run_shots(const std::string &dir)
   tap(disp, button(LV_SYMBOL_LEFT));
   if (!save(dir, "home-again")) return 1;
 
+  // Assign spool: nothing, printer, spool, both, a picked slot, assigned, then page 2.
+  Roster assignRoster = homeRoster;
+  snprintf(assignRoster.printers[0].name, sizeof(assignRoster.printers[0].name), "X1C");
+  snprintf(assignRoster.printers[0].model, sizeof(assignRoster.printers[0].model), "Bambu Lab X1 Carbon");
+  assignRoster.seq++;
+  ui_set_roster(assignRoster);
+  cur.printerId = 1;
+  cur.reachable = cur.everReachable = cur.connected = true;
+  cur.httpCode = 200;
+  cur.assignedKnown = true;
+  cur.slotCount = 6;
+  const char *slotType[] = {"PLA", "PLA", "", "PETG", "ABS", "TPU"};
+  uint32_t slotRgb[] = {0xF5F5F0, 0x202020, 0, 0xC12E1F, 0x2F6FDB, 0x1F8A3B};
+  for (int i = 0; i < 6; i++) {
+    cur.slots[i] = Slot();
+    cur.slots[i].ams = 0;
+    cur.slots[i].tray = (uint8_t)i;
+    snprintf(cur.slots[i].type, sizeof(cur.slots[i].type), "%s", slotType[i]);
+    cur.slots[i].rgb = slotRgb[i];
+    cur.slots[i].empty = !slotType[i][0];
+  }
+  const char *slotName[] = {"White", "Black", "", "Red", "Blue", "Green"};
+  cur.assignedCount = 0;
+  for (int i = 0; i < 6; i++) {
+    if (!slotName[i][0]) continue;
+    Assignment &a = cur.assigned[cur.assignedCount++];
+    a = Assignment();
+    a.ams = 0;
+    a.tray = (uint8_t)i;
+    a.spoolId = 10 + i;
+    snprintf(a.name, sizeof(a.name), "%s", slotName[i]);
+  }
+  cur.seq++;
+  ui_redraw_soon();
+  tap(disp, label_target("Assign"));
+  spin(800); // the inventory list the spool lookup waits for
+  if (!save(dir, "assign-nothing")) return 1;
+  // Everything by tapping: the printer, then a spool, narrowed down.
+  tap(disp, label_target("Printer"));
+  if (!save(dir, "assign-pick-printer")) return 1;
+  tap(disp, button(LV_SYMBOL_DOWN));
+  if (!save(dir, "assign-pick-printer-2")) return 1;
+  tap(disp, button(LV_SYMBOL_UP));
+  tap(disp, label_target("X1C"));
+  spin(200);
+  if (!save(dir, "assign-printer")) return 1;
+  tap(disp, label_target("Spool"));
+  if (!save(dir, "assign-pick-spool")) return 1;
+  tap(disp, label_target("MATERIAL"));
+  if (!save(dir, "assign-pick-material")) return 1;
+  tap(disp, label_target("PLA"));
+  tap(disp, label_target("COLOUR"));
+  if (!save(dir, "assign-pick-colour")) return 1;
+  tap(disp, label_target("Blue"));
+  if (!save(dir, "assign-pick-filtered")) return 1;
+  // By number instead. Back forgets what was typed; the X brings the two filters back.
+  const lv_point_t keypad = {448, 28};
+  tap(disp, keypad);
+  if (!save(dir, "assign-number")) return 1;
+  tap(disp, label_target("0")); // no number starts with it
+  tap(disp, label_target("9"));
+  tap(disp, label_target("9"));
+  if (!save(dir, "assign-number-none")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  if (!save(dir, "assign-number-back")) return 1;
+  tap(disp, keypad);
+  tap(disp, label_target("5"));
+  if (!save(dir, "assign-number-partial")) return 1;
+  tap(disp, label_target("1"));
+  if (!save(dir, "assign-number-exact")) return 1;
+  tap(disp, label_target("Clear"));
+  tap(disp, label_target("1"));
+  tap(disp, {108, 240}); // Show
+  if (!save(dir, "assign-number-list")) return 1;
+  tap(disp, label_target("SPOOL NUMBER"));
+  if (!save(dir, "assign-number-edit")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, keypad); // the X is in the same place
+  if (!save(dir, "assign-number-cleared")) return 1;
+  tap(disp, {200, 80}); // the first row
+  if (!save(dir, "assign-both")) return 1;
+  tap(disp, label_target("SLOT 3"));
+  if (!save(dir, "assign-slot")) return 1;
+  tap(disp, label_target("Assign to slot 3"));
+  spin(1200);
+  if (!save(dir, "assign-assigned")) return 1;
+  tap(disp, button(LV_SYMBOL_RIGHT));
+  if (!save(dir, "assign-page-2")) return 1;
+  // A tag read while a list is up fills its card and closes the list.
+  tap(disp, label_target("Spool"));
+  scan_spool();
+  spin(200);
+  if (!save(dir, "assign-scanned")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  // The board without a reader, a spool chosen first, and a list that didn't come.
+  simNfc = false;
+  tap(disp, label_target("Assign"));
+  spin(800);
+  if (!save(dir, "assign-no-reader")) return 1;
+  tap(disp, label_target("Spool"));
+  tap(disp, {200, 80});
+  if (!save(dir, "assign-spool")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  spoolsFail = true;
+  tap(disp, label_target("Assign"));
+  spin(800);
+  tap(disp, label_target("Spool"));
+  spin(800);
+  if (!save(dir, "assign-pick-failed")) return 1;
+  spoolsFail = false;
+  simNfc = true;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, button(LV_SYMBOL_LEFT));
   home_close();
   printers_close();
   panel_select_printer(1);
@@ -2127,6 +2306,8 @@ static int run_window()
       if (pressed(SDL_SCANCODE_RIGHT)) load_scenario(scenario + 1);
       if (pressed(SDL_SCANCODE_LEFT)) load_scenario(scenario - 1);
     }
+    if (pressed(SDL_SCANCODE_N)) scan_printer();
+    if (pressed(SDL_SCANCODE_S)) scan_spool();
     if (pressed(SDL_SCANCODE_Q)) return 0;
 
     // Input before the poll. A live poll blocks, and a tap that starts and ends during it

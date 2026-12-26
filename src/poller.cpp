@@ -35,11 +35,6 @@ void poll_once(Poller &p, Snapshot &s, FetchFn fetch, void *ctx)
       bool noAnswer = s.httpCode < 0 && s.httpCode != ERR_HTTPS && s.httpCode != ERR_BAD_URL;
       if (!(noAnswer && s.reachable && ++p.misses < OFFLINE_AFTER)) s.reachable = false;
       if (s.everReachable) s.lostSec = (int)((millis() - p.answeredAt) / 1000);
-      if (p.spoolsWanted && p.spools) {
-        p.spoolsWanted = false;
-        p.spools->state = SpoolState::Failed;
-        p.spools->code = s.httpCode;
-      }
       s.seq++;
       return;
     }
@@ -117,20 +112,18 @@ void poll_once(Poller &p, Snapshot &s, FetchFn fetch, void *ctx)
     p.assignedPolledAt = millis();
   }
 
-  if (p.spoolsWanted && p.spools) {
-    p.spoolsWanted = false;
-    JsonDocument filter;
-    ResponseDocument doc;
-    spools_filter(filter);
-    int code = fetch("/api/v1/inventory/spools", doc, filter, ctx);
-    if (code == 200 && !doc.is<JsonArray>()) code = ERR_BAD_JSON;
-    if (code != 200 || !parse_spools(doc, *p.spools)) {
-      p.spools->state = SpoolState::Failed;
-      p.spools->code = code == 200 ? ERR_NO_MEMORY : code;
-    }
-  }
-
   s.seq++;
+}
+
+void poll_spools(SpoolStore &st, FetchListFn fetch, void *ctx)
+{
+  JsonDocument filter;
+  spools_filter(filter);
+  st.count = st.total = 0;
+  st.code = fetch(SPOOLS_PATH, filter, [](JsonObjectConst o, void *store) { spools_add(*(SpoolStore *)store, o); }, &st, ctx);
+  if (st.code == 200 && st.total > 0 && st.count == 0) st.code = ERR_NO_MEMORY;
+  st.state = st.code == 200 ? SpoolState::Ready : SpoolState::Failed;
+  if (st.code != 200) st.count = st.total = 0; // not half a list
 }
 
 void poll_queue(QueueStore &q, FetchFn fetch, void *ctx, const uint32_t &serverNow)
@@ -241,10 +234,6 @@ void poller_after_command(Poller &p, const Job &job, int code)
 {
   if (job.cmd == Command::PerformTask) p.tasksStale = true;
   if (job.cmd == Command::AssignSpool || job.cmd == Command::UnassignSpool) p.assignedStale = true;
-  if (job.cmd == Command::LoadSpools) {
-    p.spoolsWanted = true;
-    if (p.spools) p.spools->state = SpoolState::Loading;
-  }
   bool answer = job.cmd == Command::VerdictGood || job.cmd == Command::VerdictReject;
   if (answer && (code == 401 || code == 403)) {
     p.refusedArchive = job.arg;

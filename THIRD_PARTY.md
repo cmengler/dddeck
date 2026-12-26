@@ -21,4 +21,4 @@ notice is in `NOTICE`. It builds on:
 | SDL2 and libcurl | Desktop simulator | zlib and curl licenses |
 | [Unity](https://github.com/ThrowTheSwitch/Unity) | Unit tests only | MIT |
 
-The spool symbol is drawn for this project. The print icon comes from the 480 home mockup.
+The spool symbol is drawn for this project. The print and NFC icons come from the 480 home mockup.

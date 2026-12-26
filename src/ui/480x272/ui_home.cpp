@@ -3,6 +3,7 @@
 #include "fonts.h"
 #include "icons.h"
 #include "ui.h"
+#include "ui/480x272/ui_assign.h"
 #include "ui/480x272/ui_internal.h"
 #include "ui/logic/ui_queue.h"
 
@@ -13,9 +14,11 @@ static const int PAD = 8;
 static const int GAP = 8;
 static const int CARD_TOP = 54;
 static const int CARD_H = 210;
-static const int CIRCLE = 72;
-static const int CARDS = 2; // side by side, sharing the width
+static const int CIRCLE = 60;
+static const int CARDS = 3; // side by side, sharing the width
+enum { PRINTERS, ASSIGN, QUEUE };
 static const uint32_t C_PRINT_TILE = 0x0F1D33;
+static const uint32_t C_ASSIGN_TILE = 0x0E2523, C_ASSIGN_RING = 0x1F5C58;
 static const uint32_t C_PRINT_RING = 0x2F8CFF;
 static const uint32_t C_QUEUE_TILE = 0x251D0A, C_QUEUE_RING = 0x5A4A1A;
 
@@ -39,14 +42,17 @@ static void set_text(lv_obj_t *lbl, char *cache, size_t n, const char *text)
 static void card_fire(lv_event_t *e)
 {
   if (ui_touch_wakes()) return;
+  int which = (int)(intptr_t)lv_event_get_user_data(e);
   ui_touched();
   showing = false;
-  if (lv_event_get_user_data(e)) {
-    queue_open();
-    panel_show_queue();
-  } else {
+  if (which == PRINTERS) {
     printers_open();
     panel_show_printers();
+  } else if (which == ASSIGN) {
+    assign_open();
+  } else {
+    queue_open();
+    panel_show_queue();
   }
   ui_redraw_soon();
 }
@@ -92,12 +98,12 @@ static void build()
 
   const int inner = 480 - 2 * PAD;
   const int cardW = (inner - (CARDS - 1) * GAP) / CARDS;
-  const char *names[CARDS] = {"Printers", "Queue"};
-  const char *hints[CARDS] = {"Status and controls", ""};
-  const uint32_t tile[CARDS] = {C_PRINT_TILE, C_QUEUE_TILE};
-  const uint32_t ring[CARDS] = {C_PRINT_RING, C_QUEUE_RING};
-  const uint32_t ink[CARDS] = {C_PRINT_RING, C_PRINT_PAUSE_TEXT};
-  const lv_image_dsc_t *icon[CARDS] = {&icon_print, &icon_queue};
+  const char *names[CARDS] = {"Printers", "Assign", "Queue"};
+  const char *hints[CARDS] = {"Status, controls", "Spool to slot", ""};
+  const uint32_t tile[CARDS] = {C_PRINT_TILE, C_ASSIGN_TILE, C_QUEUE_TILE};
+  const uint32_t ring[CARDS] = {C_PRINT_RING, C_ASSIGN_RING, C_QUEUE_RING};
+  const uint32_t ink[CARDS] = {C_PRINT_RING, C_PRINT_TEAL, C_PRINT_PAUSE_TEXT};
+  const lv_image_dsc_t *icon[CARDS] = {&icon_print, &icon_nfc, &icon_queue};
 
   for (int i = 0; i < CARDS; i++) {
     card[i] = ui_plain(box);
@@ -109,7 +115,7 @@ static void build()
 
     circle[i] = ui_plain(card[i]);
     lv_obj_set_size(circle[i], print_px(CIRCLE), print_px(CIRCLE));
-    lv_obj_align(circle[i], LV_ALIGN_TOP_MID, 0, print_px(42));
+    lv_obj_align(circle[i], LV_ALIGN_TOP_MID, 0, print_px(46));
     lv_obj_set_style_radius(circle[i], print_px(CIRCLE / 2), 0);
     lv_obj_set_style_bg_color(circle[i], lv_color_hex(tile[i]), 0);
     lv_obj_set_style_bg_opa(circle[i], LV_OPA_COVER, 0);
@@ -122,13 +128,13 @@ static void build()
     lv_obj_set_style_text_font(lblName[i], sora_font(700, 22), 0);
     lv_obj_set_style_text_color(lblName[i], lv_color_hex(C_TEXT), 0);
     lv_label_set_text(lblName[i], names[i]);
-    lv_obj_align(lblName[i], LV_ALIGN_TOP_MID, 0, print_px(128));
+    lv_obj_align(lblName[i], LV_ALIGN_TOP_MID, 0, print_px(120));
 
     lblHint[i] = lv_label_create(card[i]);
-    lv_obj_set_style_text_font(lblHint[i], sora_font(400, 13), 0);
+    lv_obj_set_style_text_font(lblHint[i], sora_font(400, 12), 0);
     lv_obj_set_style_text_color(lblHint[i], lv_color_hex(C_PRINT_DIM), 0);
     lv_label_set_text(lblHint[i], hints[i]);
-    lv_obj_align(lblHint[i], LV_ALIGN_TOP_MID, 0, print_px(156));
+    lv_obj_align(lblHint[i], LV_ALIGN_TOP_MID, 0, print_px(150));
   }
 }
 
@@ -169,7 +175,7 @@ void home_draw(const Roster &r)
   bambuddy_queue_info(queue);
   char waiting[24];
   queue_hint(waiting, sizeof(waiting), queue);
-  set_text(lblHint[1], lastWaiting, sizeof(lastWaiting), waiting);
+  set_text(lblHint[QUEUE], lastWaiting, sizeof(lastWaiting), waiting);
   shownQueue = queue.seq;
 
   const char *link = r.known ? "Connected" : "No connection";

@@ -64,6 +64,15 @@ public:
   }
 };
 
+// A list of any length, one object at a time.
+inline int read_list(HTTPClient &http, const JsonDocument &filter, EachFn each, void *ctx) {
+  constexpr int maxBytes = 2 * 1024 * 1024;
+  const int size = http.getSize();
+  if (size > maxBytes) return ERR_BAD_JSON;
+  ResponseReader reader(http.getStream(), size >= 0 ? size : maxBytes);
+  return read_each(reader, filter, each, ctx) ? 200 : ERR_BAD_JSON;
+}
+
 inline int read_json(HTTPClient &http, JsonDocument &doc, const JsonDocument &filter) {
   constexpr int maxBytes = 512 * 1024;
   int size = http.getSize();

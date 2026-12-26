@@ -130,3 +130,58 @@ lv_obj_t *build_statement(lv_obj_t *parent, int h, const lv_image_dsc_t *glyph, 
   lv_obj_center(ui_icon(circle, glyph, ink));
   return o;
 }
+
+// Anything that is not a button but can be tapped: cards, tiles, rows, switches.
+static void tapped(lv_event_t *e)
+{
+  static bool swallowed = false;
+  if (lv_event_get_code(e) == LV_EVENT_PRESSED) swallowed = ui_touch_wakes();
+  else if (lv_event_get_code(e) == LV_EVENT_CLICKED && !swallowed)
+    ((TapFn)lv_event_get_user_data(e))((int)(intptr_t)lv_obj_get_user_data(lv_event_get_current_target_obj(e)));
+}
+
+void on_tap(lv_obj_t *o, TapFn fn, int index)
+{
+  lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_user_data(o, (void *)(intptr_t)index);
+  lv_obj_add_event_cb(o, tapped, LV_EVENT_PRESSED, (void *)fn);
+  lv_obj_add_event_cb(o, tapped, LV_EVENT_CLICKED, (void *)fn);
+}
+
+lv_obj_t *text(lv_obj_t *parent, int weight, int size, uint32_t color, const char *s, bool wide)
+{
+  lv_obj_t *l = words(parent, weight, size, color);
+  lv_label_set_text(l, s);
+  lv_obj_set_width(l, wide ? lv_pct(100) : LV_SIZE_CONTENT);
+  return l;
+}
+
+lv_obj_t *column(lv_obj_t *parent, int gap) // takes what width its row leaves
+{
+  lv_obj_t *o = ui_plain(parent);
+  lv_obj_set_size(o, 0, LV_SIZE_CONTENT);
+  lv_obj_set_flex_grow(o, 1);
+  lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_row(o, print_px(gap), 0);
+  return o;
+}
+
+lv_obj_t *card(lv_obj_t *parent, int x, int y, int w, int h, bool picked)
+{
+  lv_obj_t *o = part(parent, x, y, w, h);
+  paint(o, picked ? C_PICKED : C_PRINT_CARD, picked ? C_PRINT_TEAL : C_PRINT_LINE, 12);
+  return o;
+}
+
+void printer_pill(lv_obj_t *parent, PrinterPill pill)
+{
+  static const struct {
+    const char *text;
+    uint32_t bg, ink;
+  } state[] = {{"Printing", 0x0F1D33, 0x4C9AFF}, {"Paused", C_PRINT_LOST_BG, C_PRINT_PAUSE_TEXT}, {"Error", C_PRINT_ERR_BG, C_PRINT_STOP_TEXT},
+               {"Idle", 0x102418, C_PRINT_OK}, {"Offline", C_PRINT_LOST_BG, C_PRINT_PAUSE_TEXT}}; // in the order of PrinterPill
+  lv_obj_t *label, *o = make_pill(parent, label);
+  lv_label_set_text(label, state[(int)pill].text);
+  lv_obj_set_style_bg_color(o, lv_color_hex(state[(int)pill].bg), 0);
+  lv_obj_set_style_text_color(label, lv_color_hex(state[(int)pill].ink), 0);
+}

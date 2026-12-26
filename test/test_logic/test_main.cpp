@@ -19,6 +19,8 @@
 #include "job_edit.h"
 #include "setup_page.h"
 #include "touch_cal.h"
+#include "nfc_tag.h"
+#include "ui/logic/ui_assign.h"
 #include "ui/logic/ui_logic.h"
 #include "ui/logic/ui_queue.h"
 #include "ui/logic/ui_jobedit.h"
@@ -642,8 +644,6 @@ static int fake_fetch(const char *path, JsonDocument &doc, const JsonDocument &f
     json = b.queue.c_str();
   } else if (p.find("/print-log/") != std::string::npos) {
     json = b.lastRun.c_str();
-  } else if (p.find("/inventory/spools") != std::string::npos) {
-    json = SPOOLS;
   } else if (p.find("/inventory/assignments") != std::string::npos) {
     json = "[]";
   } else if (p.find("/maintenance/") != std::string::npos) {
@@ -653,6 +653,22 @@ static int fake_fetch(const char *path, JsonDocument &doc, const JsonDocument &f
   }
   deserializeJson(doc, json, DeserializationOption::Filter(filter));
   return 200;
+}
+
+struct StringReader {
+  const std::string &s;
+  size_t at = 0;
+  int read() { return at < s.size() ? (unsigned char)s[at++] : -1; }
+};
+
+// `ctx` is the answer and its code.
+static int list_fetch(const char *path, const JsonDocument &filter, EachFn each, void *eachCtx, void *ctx)
+{
+  const auto &answer = *(std::pair<std::string, int> *)ctx;
+  TEST_ASSERT_EQUAL_STRING("/api/v1/inventory/spools", path);
+  StringReader in{answer.first};
+  if (answer.second != 200) return answer.second;
+  return read_each(in, filter, each, eachCtx) ? 200 : ERR_BAD_JSON;
 }
 
 static void test_poll_round_asks_in_order()
@@ -1567,13 +1583,17 @@ static void test_assignments_for_this_printer()
   TEST_ASSERT_EQUAL_INT(2, s.assignedCount);
 }
 
-static void test_spool_list_and_pages()
+static SpoolStore spools_of(const std::string &json, int code = 200)
 {
   SpoolStore st;
-  JsonDocument f, doc;
-  spools_filter(f);
-  TEST_ASSERT_FALSE(deserializeJson(doc, SPOOLS, DeserializationOption::Filter(f)));
-  TEST_ASSERT_TRUE(parse_spools(doc, st));
+  std::pair<std::string, int> answer(json, code);
+  poll_spools(st, list_fetch, &answer);
+  return st;
+}
+
+static void test_spool_list_and_pages()
+{
+  SpoolStore st = spools_of(SPOOLS);
   TEST_ASSERT_EQUAL(SpoolState::Ready, st.state);
   TEST_ASSERT_EQUAL_INT(4, st.count); // the one without an id is left out
   TEST_ASSERT_EQUAL_STRING("Bambu Lab Jade White", st.items[0].name);
@@ -1585,27 +1605,108 @@ static void test_spool_list_and_pages()
   TEST_ASSERT_EQUAL_STRING("Grun", st.items[3].name);
   TEST_ASSERT_EQUAL_HEX32(0x00FF00, st.items[3].rgb);
 
-  char materials[4][SPOOL_MATERIAL];
+  SpoolMaterial materials[4];
   TEST_ASSERT_EQUAL_INT(2, spools_materials(st, materials, 4)); // "PLA" and "pla" are one
-  TEST_ASSERT_EQUAL_STRING("PLA", materials[0]);
-  TEST_ASSERT_EQUAL_STRING("PETG", materials[1]);
+  TEST_ASSERT_EQUAL_STRING("PLA", materials[0].name);
+  TEST_ASSERT_EQUAL_INT(2, materials[0].count);
+  TEST_ASSERT_EQUAL_STRING("PETG", materials[1].name);
 
   Spool page[4];
   int total;
-  TEST_ASSERT_EQUAL_INT(2, spools_page(st, "PLA", 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(2, spools_page(st, "PLA", ANY_COLOUR, 0, page, 4, total));
   TEST_ASSERT_EQUAL_INT(2, total);
   TEST_ASSERT_EQUAL_INT(3, page[1].id);
-  TEST_ASSERT_EQUAL_INT(1, spools_page(st, "", 3, page, 4, total)); // all, from the fourth
+  TEST_ASSERT_EQUAL_INT(1, spools_page(st, "", ANY_COLOUR, 3, page, 4, total)); // all, from the fourth
   TEST_ASSERT_EQUAL_INT(4, total);
-  TEST_ASSERT_EQUAL_INT(4, page[0].id);
-  TEST_ASSERT_EQUAL_INT(0, spools_page(st, "ABS", 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(2, page[0].id); // nothing left on it: last
+  TEST_ASSERT_EQUAL_INT(0, spools_page(st, "ABS", ANY_COLOUR, 0, page, 4, total));
 
-  SpoolStore copy;
-  TEST_ASSERT_TRUE(spools_copy(st, copy));
-  TEST_ASSERT_EQUAL_INT(4, copy.count);
-  TEST_ASSERT_EQUAL_STRING("Grun", copy.items[3].name);
+  // One colour: by its name, or by the colour itself when the name doesn't say.
+  TEST_ASSERT_EQUAL_INT(1, spools_page(st, "PETG", 0, 0, page, 4, total));
+  TEST_ASSERT_EQUAL_STRING("Prusament Galaxy Black", page[0].name);
+  TEST_ASSERT_EQUAL_INT(1, spools_page(st, "", 6, 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(4, page[0].id);
+  int colours[SPOOL_COLOURS];
+  TEST_ASSERT_EQUAL_INT(2, spools_count_colours(st, "PETG", colours));
+  TEST_ASSERT_EQUAL_INT(1, colours[0]);
+  TEST_ASSERT_EQUAL_INT(1, colours[6]);
+  TEST_ASSERT_EQUAL_INT(0, colours[1]);
   free(st.items);
-  free(copy.items);
+}
+
+// By number: the exact one first, then those that start with it, whatever order they came in.
+static void test_spools_by_number()
+{
+  std::string json = "[";
+  for (int id : {1400, 149, 41, 14, 1, 140, 214, 15, 14001})
+    json += std::string(json.size() > 1 ? "," : "") + "{\"id\":" + std::to_string(id) + ",\"label_weight\":1000,\"weight_used\":" +
+            (id == 14 ? "1000" : "0") + "}";
+  SpoolStore st = spools_of(json + "]");
+  Spool page[4];
+  int total;
+  TEST_ASSERT_EQUAL_INT(4, spools_numbered(st, 14, 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(5, total);
+  const int ids[] = {14, 140, 149, 1400};
+  for (int i = 0; i < 4; i++) TEST_ASSERT_EQUAL_INT(ids[i], page[i].id); // 14 is empty, and still first
+  TEST_ASSERT_EQUAL_INT(1, spools_numbered(st, 14, 4, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(14001, page[0].id);
+  TEST_ASSERT_EQUAL_INT(1, spools_numbered(st, 2, 0, page, 4, total)); // no exact one
+  TEST_ASSERT_EQUAL_INT(214, page[0].id);
+  TEST_ASSERT_EQUAL_INT(0, spools_numbered(st, 9, 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(0, total);
+  TEST_ASSERT_EQUAL_INT(0, spools_numbered(st, 0, 0, page, 4, total));
+  TEST_ASSERT_EQUAL_INT(0, total);
+  free(st.items);
+}
+
+static void test_spool_colours()
+{
+  const struct {
+    const char *name, *hex, *colour;
+  } cases[] = {{"Black", "0e171bff", "Black"},       {"Jade White", "FFFFFFFF", "White"},  {"Ice Blue", "46C8D4FF", "Blue"},
+               {"Space Grey", "5D5D5DFF", "Grey"},   {"Orange Red", "FF4500FF", "Red"},    {"Lavender Purple", "B392E2FF", "Purple"},
+               {"Skin", "dec281ff", "Brown"},        {"Corals", "FFFF9EFF", "Yellow"},     {"Mint", "98ff98ff", "Green"},
+               {"Marble", "adadadff", "Grey"},       {"Sakura", "f6a6bbff", "Pink"},       {"Tequila Sunrise", "F59752FF", "Orange"},
+               {"Infrared", "000000FF", "Black"},    {"", "2F5BD6", "Blue"},               {nullptr, "#8f482cff", "Brown"}};
+  for (const auto &c : cases) {
+    const int got = spool_colour(c.name, c.hex);
+    TEST_ASSERT_TRUE(got != ANY_COLOUR);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(c.colour, spool_colours[got].name, c.hex);
+  }
+  TEST_ASSERT_EQUAL_INT(ANY_COLOUR, spool_colour("Sand", nullptr));
+  TEST_ASSERT_EQUAL_INT(ANY_COLOUR, spool_colour(nullptr, "nonsense"));
+}
+
+// A farm's inventory: more than fits in memory as one document, and long material names whole.
+static void test_a_large_spool_list_is_read_piece_by_piece()
+{
+  std::string json = " [ ";
+  for (int i = 1; i <= MAX_SPOOLS + 5; i++) {
+    if (i > 1) json += i % 2 ? "," : " ,\n";
+    json += "{\"id\":" + std::to_string(i) + ",\"material\":\"" + (i % 3 ? "PLA Flexible" : "PLA") +
+            "\",\"brand\":\"ELEGOO\",\"color_name\":\"Black\",\"k_profiles\":[{\"a\":[1,2]}],\"note\":\"a ] and a }, in words\"}";
+  }
+  SpoolStore st = spools_of(json + "]");
+  TEST_ASSERT_EQUAL(SpoolState::Ready, st.state);
+  TEST_ASSERT_EQUAL_INT(MAX_SPOOLS, st.count);
+  TEST_ASSERT_EQUAL_INT(MAX_SPOOLS + 5, st.total);
+  SpoolMaterial materials[4];
+  TEST_ASSERT_EQUAL_INT(2, spools_materials(st, materials, 4));
+  TEST_ASSERT_EQUAL_STRING("PLA Flexible", materials[0].name);
+  free(st.items);
+
+  st = spools_of(json); // cut off
+  TEST_ASSERT_EQUAL(SpoolState::Failed, st.state);
+  TEST_ASSERT_EQUAL_INT(0, st.count);
+  free(st.items);
+  st = spools_of("[]");
+  TEST_ASSERT_EQUAL(SpoolState::Ready, st.state);
+  TEST_ASSERT_EQUAL_INT(0, st.total);
+  st = spools_of(R"({"detail": "nope"})");
+  TEST_ASSERT_EQUAL(SpoolState::Failed, st.state);
+  st = spools_of("[]", 403);
+  TEST_ASSERT_EQUAL(SpoolState::Failed, st.state);
+  TEST_ASSERT_EQUAL_INT(403, st.code);
 }
 
 static void test_spool_requests()
@@ -1683,8 +1784,6 @@ static void test_poll_round_reads_filament_when_it_should()
                  "ams": [{"id": 0, "tray": [{"id": 0, "tray_type": "PLA", "tray_color": "FFFFFFFF"}]}]})";
   Poller p;
   p.printerId = 1;
-  SpoolStore st;
-  p.spools = &st;
   Snapshot s;
   now = 1000;
   poll_once(p, s, fake_fetch, &b);
@@ -1695,26 +1794,10 @@ static void test_poll_round_reads_filament_when_it_should()
   poll_once(p, s, fake_fetch, &b);
   TEST_ASSERT_EQUAL_INT(0, count_asked(b, "/inventory/"));
 
-  poller_after_command(p, {Command::LoadSpools, 0, 0}, 0);
-  TEST_ASSERT_EQUAL(SpoolState::Loading, st.state);
-  poll_once(p, s, fake_fetch, &b);
-  TEST_ASSERT_EQUAL_INT(1, count_asked(b, "/inventory/spools"));
-  TEST_ASSERT_EQUAL(SpoolState::Ready, st.state);
-  TEST_ASSERT_EQUAL_INT(4, st.count);
-  b.asked.clear();
-  poll_once(p, s, fake_fetch, &b);
-  TEST_ASSERT_EQUAL_INT(0, count_asked(b, "/inventory/spools")); // once per asking
-
   poller_after_command(p, {Command::AssignSpool, 1, 0}, 200);
   poll_once(p, s, fake_fetch, &b);
   TEST_ASSERT_EQUAL_INT(1, count_asked(b, "/inventory/assignments")); // read again after the change
 
-  b.fail["/inventory/spools"] = 403;
-  poller_after_command(p, {Command::LoadSpools, 0, 0}, 0);
-  poll_once(p, s, fake_fetch, &b);
-  TEST_ASSERT_EQUAL(SpoolState::Failed, st.state);
-  TEST_ASSERT_EQUAL_INT(403, st.code);
-  free(st.items);
   now = 0;
 }
 
@@ -2713,6 +2796,335 @@ static void test_job_to_the_top()
   TEST_ASSERT_EQUAL_STRING("/api/v1/queue/7", r.path);
 }
 
+// ---------------------------------------------------------------- assign spool
+
+static AssignIn assign_blank()
+{
+  AssignIn in;
+  in.reader = true;
+  return in;
+}
+
+static void fill_six_slots(AssignIn &in)
+{
+  in.slotsReady = true;
+  in.slotCount = 6;
+  const char *types[] = {"PLA", "PLA", "", "PETG", "ABS", "TPU"};
+  const char *colors[] = {"White", "Black", "", "Red", "Blue", "Green"};
+  for (int i = 0; i < 6; i++) {
+    snprintf(in.slots[i].type, sizeof(in.slots[i].type), "%s", types[i]);
+    snprintf(in.slots[i].color, sizeof(in.slots[i].color), "%s", colors[i]);
+    in.slots[i].empty = !types[i][0];
+  }
+}
+
+static void test_assign_nothing_scanned()
+{
+  AssignOut o;
+  resolveAssign(assign_blank(), o);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a printer and a spool", o.hint);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a printer and a spool", o.button);
+  TEST_ASSERT_EQUAL(AssignHintTone::Dim, o.hintTone);
+  TEST_ASSERT_EQUAL(AssignBtnStyle::Disabled, o.btn);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+  TEST_ASSERT_FALSE(o.printerFilled);
+  TEST_ASSERT_FALSE(o.spoolFilled);
+  TEST_ASSERT_FALSE(o.showSlots);
+  TEST_ASSERT_FALSE(o.tilesLive);
+  TEST_ASSERT_EQUAL_STRING("Slots appear once a printer is picked", o.slotPlaceholder);
+}
+
+static void test_assign_printer_only()
+{
+  AssignIn in = assign_blank();
+  in.printer = true;
+  fill_six_slots(in);
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a spool", o.hint);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a spool", o.button);
+  TEST_ASSERT_TRUE(o.printerFilled);
+  TEST_ASSERT_FALSE(o.spoolFilled);
+  TEST_ASSERT_TRUE(o.showSlots);
+  TEST_ASSERT_FALSE(o.tilesLive);
+  TEST_ASSERT_TRUE(o.showPageLabel);
+  TEST_ASSERT_EQUAL_STRING("Slots 1-4 of 6", o.pageLabel);
+  TEST_ASSERT_EQUAL_INT(4, o.tileCount);
+  TEST_ASSERT_EQUAL_STRING("PRINTER \xC2\xB7 6 SLOTS", o.printerKicker);
+  TEST_ASSERT_FALSE(o.prevOn);
+  TEST_ASSERT_TRUE(o.nextOn);
+}
+
+static void test_assign_spool_only()
+{
+  AssignIn in = assign_blank();
+  in.spool = true;
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a printer", o.hint);
+  TEST_ASSERT_EQUAL_STRING("Scan or pick a printer", o.button);
+  TEST_ASSERT_FALSE(o.printerFilled);
+  TEST_ASSERT_TRUE(o.spoolFilled);
+  TEST_ASSERT_FALSE(o.showSlots);
+  TEST_ASSERT_EQUAL_STRING("Pick a printer to see its slots", o.slotPlaceholder);
+}
+
+static void test_assign_both_no_slot()
+{
+  AssignIn in = assign_blank();
+  in.printer = in.spool = true;
+  fill_six_slots(in);
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Pick a slot, then assign", o.hint);
+  TEST_ASSERT_EQUAL(AssignHintTone::Teal, o.hintTone);
+  TEST_ASSERT_EQUAL_STRING("Pick a slot", o.button);
+  TEST_ASSERT_EQUAL(AssignBtnStyle::Disabled, o.btn);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+  TEST_ASSERT_TRUE(o.tilesLive);
+}
+
+static void test_assign_both_slot_picked()
+{
+  AssignIn in = assign_blank();
+  in.printer = in.spool = true;
+  in.selected = 2;
+  fill_six_slots(in);
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Pick a slot, then assign", o.hint);
+  TEST_ASSERT_EQUAL_STRING("Assign to slot 3", o.button);
+  TEST_ASSERT_EQUAL(AssignBtnStyle::Enabled, o.btn);
+  TEST_ASSERT_TRUE(o.btnEnabled);
+  TEST_ASSERT_TRUE(o.tiles[2].selected);
+}
+
+static void test_assign_just_assigned()
+{
+  AssignIn in = assign_blank();
+  in.printer = true;
+  in.justAssigned = true;
+  in.assignedSlot = 3;
+  fill_six_slots(in);
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Spool assigned to slot 3", o.hint);
+  TEST_ASSERT_EQUAL(AssignHintTone::Ok, o.hintTone);
+  TEST_ASSERT_EQUAL_STRING("Assigned to slot 3", o.button);
+  TEST_ASSERT_EQUAL(AssignBtnStyle::Assigned, o.btn);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+  TEST_ASSERT_FALSE(o.spoolFilled);
+  TEST_ASSERT_TRUE(o.tiles[2].assigned);
+  TEST_ASSERT_EQUAL_STRING("Assigned", o.tiles[2].color);
+}
+
+static void test_assign_pages_six_slots()
+{
+  AssignIn in = assign_blank();
+  in.printer = true;
+  fill_six_slots(in);
+  in.page = 1;
+  in.selected = 4;
+  in.spool = true;
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Slots 5-6 of 6", o.pageLabel);
+  TEST_ASSERT_EQUAL_INT(2, o.tileCount);
+  TEST_ASSERT_EQUAL_INT(5, o.tiles[0].number);
+  TEST_ASSERT_EQUAL_INT(6, o.tiles[1].number);
+  TEST_ASSERT_TRUE(o.prevOn);
+  TEST_ASSERT_FALSE(o.nextOn);
+  TEST_ASSERT_TRUE(o.tiles[0].selected);
+}
+
+static void test_assign_tiles_need_both_scans()
+{
+  AssignIn in = assign_blank();
+  in.printer = true;
+  fill_six_slots(in);
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_FALSE(o.tilesLive);
+  in.spool = true;
+  resolveAssign(in, o);
+  TEST_ASSERT_TRUE(o.tilesLive);
+}
+
+static void test_assign_error_and_inflight()
+{
+  AssignIn in = assign_blank();
+  in.printer = in.spool = true;
+  in.selected = 0;
+  fill_six_slots(in);
+  snprintf(in.error, sizeof(in.error), "Slot changed");
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Slot changed", o.hint);
+  TEST_ASSERT_EQUAL(AssignHintTone::Fail, o.hintTone);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+
+  in.error[0] = 0;
+  in.inFlight = true;
+  resolveAssign(in, o);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+  TEST_ASSERT_FALSE(o.tilesLive);
+  TEST_ASSERT_EQUAL_STRING("Assign to slot 1", o.button);
+}
+
+// The board without a reader never asks for a tag, and a printer that can't be read says so.
+static void test_assign_words_without_a_reader_or_an_answer()
+{
+  AssignIn in;
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Pick a printer and a spool", o.button);
+  in.printer = true;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Pick a spool", o.hint);
+  TEST_ASSERT_EQUAL_STRING("PRINTER", o.printerKicker);
+  TEST_ASSERT_EQUAL_STRING("Reading slots...", o.slotPlaceholder);
+  in.unread = true;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Bambuddy didn't answer for this printer", o.slotPlaceholder);
+  in.unread = false;
+  in.slotsReady = true; // none
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("This printer reports no filament slots", o.slotPlaceholder);
+  TEST_ASSERT_FALSE(o.showSlots);
+}
+
+static void test_number_pad()
+{
+  TEST_ASSERT_EQUAL_INT(0, pad_press(0, 0)); // none starts with a 0
+  TEST_ASSERT_EQUAL_INT(140, pad_press(14, 0));
+  TEST_ASSERT_EQUAL_INT(1402, pad_press(140, 2));
+  TEST_ASSERT_EQUAL_INT(1402, pad_press(1402, 7)); // four digits at most
+  TEST_ASSERT_EQUAL_INT(140, pad_press(1402, PAD_DELETE));
+  TEST_ASSERT_EQUAL_INT(0, pad_press(1, PAD_DELETE));
+  TEST_ASSERT_EQUAL_INT(0, pad_press(1402, PAD_CLEAR));
+
+  Spool sp;
+  NumberPadOut o;
+  resolve_number_pad(0, 0, sp, o);
+  TEST_ASSERT_EQUAL_STRING("#", o.number);
+  TEST_ASSERT_EQUAL_STRING("Searches all spools", o.sub);
+  TEST_ASSERT_EQUAL_STRING("Enter a number", o.button);
+  TEST_ASSERT_FALSE(o.go || o.exact || o.missing);
+
+  resolve_number_pad(99, 0, sp, o);
+  TEST_ASSERT_EQUAL_STRING("No spool with this number", o.sub);
+  TEST_ASSERT_EQUAL_STRING("No match", o.button);
+  TEST_ASSERT_TRUE(o.missing);
+  TEST_ASSERT_FALSE(o.go);
+
+  sp.id = 142;
+  sp.remainG = 685;
+  snprintf(sp.name, sizeof(sp.name), "ELEGOO Black");
+  snprintf(sp.material, sizeof(sp.material), "PLA Flexible");
+  resolve_number_pad(14, 10, sp, o);
+  TEST_ASSERT_EQUAL_STRING("Numbers starting with 14", o.sub);
+  TEST_ASSERT_EQUAL_STRING("Show 10 spools", o.button);
+  TEST_ASSERT_EQUAL_STRING("", o.name);
+  TEST_ASSERT_TRUE(o.go);
+
+  resolve_number_pad(142, 1, sp, o);
+  TEST_ASSERT_TRUE(o.exact);
+  TEST_ASSERT_EQUAL_STRING("#142", o.number);
+  TEST_ASSERT_EQUAL_STRING("ELEGOO Black", o.name);
+  TEST_ASSERT_EQUAL_STRING("PLA Flexible \xC2\xB7 685 g left", o.sub);
+  TEST_ASSERT_EQUAL_STRING("Show 1 spool", o.button);
+  sp.remainG = -1;
+  resolve_number_pad(142, 1, sp, o);
+  TEST_ASSERT_EQUAL_STRING("PLA Flexible", o.sub);
+}
+
+static void test_assign_opens_on_one_material()
+{
+  SpoolMaterial list[2];
+  snprintf(list[0].name, sizeof(list[0].name), "PLA Flexible");
+  snprintf(list[1].name, sizeof(list[1].name), "PLA");
+  TEST_ASSERT_EQUAL_STRING("PLA Flexible", assign_material(list, 2, false, "")); // the most common
+  TEST_ASSERT_EQUAL_STRING("PLA", assign_material(list, 2, true, "pla"));        // the last one chosen
+  TEST_ASSERT_EQUAL_STRING("", assign_material(list, 2, true, ""));              // all of them, by choice
+  TEST_ASSERT_EQUAL_STRING("PLA Flexible", assign_material(list, 2, true, "ABS")); // none left
+  TEST_ASSERT_EQUAL_STRING("", assign_material(list, 0, false, ""));
+
+  Spool sp;
+  sp.id = 12;
+  snprintf(sp.material, sizeof(sp.material), "PLA");
+  char line[48];
+  assign_spool_line(line, sizeof(line), sp);
+  TEST_ASSERT_EQUAL_STRING("#12 \xC2\xB7 PLA", line);
+}
+
+static void test_nfc_json_printer_and_spool()
+{
+  NfcScan s;
+  TEST_ASSERT_TRUE(parse_nfc_json("{\"protocol\":\"bambuddy\",\"version\":\"1.0\",\"kind\":\"printer\",\"printer_id\":7}", s));
+  TEST_ASSERT_EQUAL(NfcKind::Printer, s.kind);
+  TEST_ASSERT_EQUAL_INT(7, s.id);
+
+  TEST_ASSERT_TRUE(parse_nfc_json(
+      "{\"protocol\":\"openspool\",\"version\":\"1.0\",\"type\":\"PLA\",\"color_hex\":\"#FF7A1A\",\"brand\":\"Bambu Lab\",\"spool_id\":42}",
+      s));
+  TEST_ASSERT_EQUAL(NfcKind::Spool, s.kind);
+  TEST_ASSERT_EQUAL_INT(42, s.id);
+  TEST_ASSERT_EQUAL_STRING("PLA", s.type);
+  TEST_ASSERT_EQUAL_STRING("Bambu Lab", s.brand);
+  TEST_ASSERT_EQUAL_STRING("FF7A1A", s.colorHex);
+}
+
+static void test_nfc_json_rejects_missing_id_and_unknown()
+{
+  NfcScan s;
+  TEST_ASSERT_FALSE(parse_nfc_json("{\"protocol\":\"openspool\",\"type\":\"PLA\",\"color_hex\":\"FFAABB\"}", s));
+  TEST_ASSERT_FALSE(parse_nfc_json("{\"protocol\":\"bambuddy\",\"kind\":\"printer\"}", s));
+  TEST_ASSERT_FALSE(parse_nfc_json("{\"protocol\":\"other\",\"spool_id\":1}", s));
+  TEST_ASSERT_FALSE(parse_nfc_json("not json", s));
+}
+
+static void test_nfc_ndef_json_record()
+{
+  const char *json = "{\"protocol\":\"bambuddy\",\"version\":\"1.0\",\"kind\":\"printer\",\"printer_id\":3}";
+  uint8_t rec[128];
+  size_t n = 0;
+  rec[n++] = 0xD2; // MB ME SR TNF=MIME
+  rec[n++] = 16;
+  rec[n++] = (uint8_t)strlen(json);
+  memcpy(rec + n, "application/json", 16);
+  n += 16;
+  memcpy(rec + n, json, strlen(json));
+  n += strlen(json);
+  NfcScan s;
+  TEST_ASSERT_TRUE(parse_nfc_ndef(rec, n, s));
+  TEST_ASSERT_EQUAL(NfcKind::Printer, s.kind);
+  TEST_ASSERT_EQUAL_INT(3, s.id);
+}
+
+// Answers as a PN532 sends them (UM0701): the command code is the first byte handed on, which is
+// what tells one answer from another.
+static void test_pn532_answers()
+{
+  uint8_t out[24];
+  const uint8_t sam[] = {0x01, 0x00, 0x00, 0xFF, 0x02, 0xFE, 0xD5, 0x15, 0x16, 0x00};
+  TEST_ASSERT_EQUAL_INT(1, pn532_answer(sam, sizeof(sam), out, sizeof(out)));
+  TEST_ASSERT_EQUAL_HEX8(0x15, out[0]);
+
+  // One NTAG in the field, with a seven-byte id, and the ACK still in front.
+  const uint8_t tag[] = {0x01, 0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0x00, 0x00, 0xFF, 0x0F, 0xF1, 0xD5, 0x4B, 0x01, 0x01,
+                         0x00, 0x44, 0x00, 0x07, 0x04, 0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0x80, 0x00, 0x00};
+  TEST_ASSERT_EQUAL_INT(14, pn532_answer(tag, sizeof(tag), out, sizeof(out)));
+  TEST_ASSERT_EQUAL_HEX8(0x4B, out[0]);
+  TEST_ASSERT_EQUAL_INT(1, out[1]);    // tags found
+  TEST_ASSERT_EQUAL_INT(7, out[6]);    // the id's length
+  TEST_ASSERT_EQUAL_HEX8(0x04, out[7]);
+  TEST_ASSERT_EQUAL_HEX8(0x80, out[13]);
+
+  TEST_ASSERT_EQUAL_INT(-1, pn532_answer(tag, 20, out, sizeof(out))); // cut off
+  const uint8_t busy[] = {0x00, 0x00, 0x00, 0xFF, 0x02, 0xFE, 0xD5, 0x15, 0x16, 0x00};
+  TEST_ASSERT_EQUAL_INT(-1, pn532_answer(busy, sizeof(busy), out, sizeof(out)));
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -2784,6 +3196,10 @@ int main()
   RUN_TEST(test_status_lists_the_slots);
   RUN_TEST(test_assignments_for_this_printer);
   RUN_TEST(test_spool_list_and_pages);
+  RUN_TEST(test_spool_colours);
+  RUN_TEST(test_spools_by_number);
+  RUN_TEST(test_number_pad);
+  RUN_TEST(test_a_large_spool_list_is_read_piece_by_piece);
   RUN_TEST(test_spool_requests);
   RUN_TEST(test_poll_round_reads_filament_when_it_should);
   RUN_TEST(test_settings_page_escapes_what_it_is_given);
@@ -2820,5 +3236,20 @@ int main()
   RUN_TEST(test_job_models_that_can_run_it);
   RUN_TEST(test_job_steps);
   RUN_TEST(test_job_to_the_top);
+  RUN_TEST(test_assign_nothing_scanned);
+  RUN_TEST(test_assign_printer_only);
+  RUN_TEST(test_assign_spool_only);
+  RUN_TEST(test_assign_both_no_slot);
+  RUN_TEST(test_assign_both_slot_picked);
+  RUN_TEST(test_assign_just_assigned);
+  RUN_TEST(test_assign_pages_six_slots);
+  RUN_TEST(test_assign_tiles_need_both_scans);
+  RUN_TEST(test_assign_error_and_inflight);
+  RUN_TEST(test_assign_words_without_a_reader_or_an_answer);
+  RUN_TEST(test_assign_opens_on_one_material);
+  RUN_TEST(test_nfc_json_printer_and_spool);
+  RUN_TEST(test_nfc_json_rejects_missing_id_and_unknown);
+  RUN_TEST(test_nfc_ndef_json_record);
+  RUN_TEST(test_pn532_answers);
   return UNITY_END();
 }

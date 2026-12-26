@@ -397,7 +397,7 @@ static void handle_wifi()
     send_page("That code doesn't match the one on the panel's screen.", "e", "", false);
     return;
   }
-  send_page("The panel forgets this WiFi and restarts. Join its network <b>DDDeck-Setup</b> "
+  send_page("The panel forgets this WiFi and restarts. Join its network <b>Deckbuddy-Setup</b> "
             "with the password on its screen.",
             "ok", "", false, true);
   result = WebSetup::ChangeWifi;

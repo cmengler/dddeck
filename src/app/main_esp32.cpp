@@ -1,4 +1,4 @@
-// DDDeck: shows one printer's Bambuddy status and offers the few actions
+// Deckbuddy: shows one printer's Bambuddy status and offers the few actions
 // you want while standing at the printer.
 #include <Arduino.h>
 #include <ArduinoOTA.h>
@@ -18,7 +18,7 @@
 #include "platform/version.h"
 #include "bambuddy/service.h"
 
-static const char *SETUP_AP = "DDDeck-Setup";
+static const char *SETUP_AP = "Deckbuddy-Setup";
 static const uint32_t PORTAL_TIMEOUT_S = 600;
 static const uint32_t WIFI_WAIT_MS = 20000;
 
@@ -156,7 +156,7 @@ static void start_ota()
 #ifdef OTA_PASSWORD
   static_assert(sizeof(OTA_PASSWORD) > 8, "OTA_PASSWORD needs at least 8 characters");
   char host[28];
-  snprintf(host, sizeof(host), "dddeck-%d", settings.printerId);
+  snprintf(host, sizeof(host), "deckbuddy-%d", settings.printerId);
   ArduinoOTA.setHostname(host);
   ArduinoOTA.setPassword(OTA_PASSWORD);
   ArduinoOTA.onStart([]() { ui_message(MSG_UPDATING_TITLE, MSG_UPDATING_BODY); });
@@ -167,7 +167,7 @@ static void start_ota()
 void setup()
 {
   Serial.begin(115200);
-  Serial.printf("\n[boot] DDDeck %s\n", FW_VERSION);
+  Serial.printf("\n[boot] Deckbuddy %s\n", FW_VERSION);
   display_begin();
   ui_begin();
   settings_load();

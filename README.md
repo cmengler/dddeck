@@ -1,7 +1,8 @@
-# DDDeck
+# Deckbuddy
 
-DDDeck is a 480×272 touch panel for a Bambu Lab printer. It connects to your
-[Bambuddy server](https://github.com/maziggy/bambuddy) over WiFi and shows printer status,
+Deckbuddy is a 480×272 touch panel for your 3D printers. It connects to your
+[Bambuddy](https://github.com/maziggy/bambuddy) or
+[Printbuddy](https://github.com/vmhomelab/printbuddy) server over WiFi and shows printer status,
 the queue, and a few actions you want while standing at the machine.
 
 The firmware currently builds for the Guition JC4827W543 (ESP32-S3, 4.3″ 480×272). Capacitive
@@ -85,6 +86,6 @@ python3 tools/check_layers.py   # which folder may include which, and styling ou
 
 ## License
 
-DDDeck is available under the [GNU Affero General Public License v3](LICENSE). Code originally
+Deckbuddy is available under the [GNU Affero General Public License v3](LICENSE). Code originally
 written for Bambuddy Panel remains credited under the MIT license in [NOTICE](NOTICE). Bundled
 icons, fonts, and libraries have their own [licenses and credits](THIRD_PARTY.md).

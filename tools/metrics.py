@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Code metrics for DDDeck, to compare before and after the refactor.
+"""Code metrics for Deckbuddy, to compare before and after the refactor.
 Usage: metrics.py <repo> [out.json]        needs: pip install lizard==1.26.2
        metrics.py --compare before.json after.json"""
 import collections, json, os, re, sys

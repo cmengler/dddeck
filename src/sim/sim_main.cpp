@@ -64,7 +64,7 @@ static void update_title(lv_display_t *disp)
 {
   static std::string shown;
   std::string led = ledG && ledB ? "cyan" : ledR && ledG ? "yellow" : ledR && ledB ? "purple" : ledR ? "red" : ledG ? "green" : ledB ? "blue" : "off";
-  std::string title = std::string("DDDeck - ") + (live ? "live" : scenarios[scenario].name) + " - LED " + led;
+  std::string title = std::string("Deckbuddy - ") + (live ? "live" : scenarios[scenario].name) + " - LED " + led;
   if (title == shown) return;
   shown = title;
   lv_sdl_window_set_title(disp, title.c_str());

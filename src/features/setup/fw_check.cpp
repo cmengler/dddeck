@@ -72,22 +72,22 @@ void fw_refusal(char *out, size_t size, FwVerdict v, const FwCheck &c, const cha
   case FwVerdict::FullBin:
     snprintf(out, size,
              "That looks like a -full.bin, which is for flashing over USB. Pick the -app.bin: "
-             "dddeck-&lt;version&gt;-%s-app.bin.",
+             "deckbuddy-&lt;version&gt;-%s-app.bin.",
              thisBoard);
     break;
   case FwVerdict::NotImage:
-    snprintf(out, size, "That file isn't DDDeck firmware. Pick dddeck-&lt;version&gt;-%s-app.bin.",
+    snprintf(out, size, "That file isn't Deckbuddy firmware. Pick deckbuddy-&lt;version&gt;-%s-app.bin.",
              thisBoard);
     break;
   case FwVerdict::TooBig: snprintf(out, size, "That file is too big for this panel."); break;
   case FwVerdict::NoStamp:
     snprintf(out, size,
-             "That file doesn't say which board it is for, so it isn't DDDeck firmware this panel "
+             "That file doesn't say which board it is for, so it isn't Deckbuddy firmware this panel "
              "can check. This panel is %s.",
              thisBoard);
     break;
   case FwVerdict::OtherBoard:
-    snprintf(out, size, "That file is for %s; this panel is %s. Pick dddeck-&lt;version&gt;-%s-app.bin.",
+    snprintf(out, size, "That file is for %s; this panel is %s. Pick deckbuddy-&lt;version&gt;-%s-app.bin.",
              c.board, thisBoard, thisBoard);
     break;
   }

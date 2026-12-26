@@ -68,7 +68,7 @@ def main():
             if p.stem not in names:
                 names.append(p.stem)
 
-    out = ["<!doctype html><meta charset='utf-8'><title>DDDeck: every screen</title><style>",
+    out = ["<!doctype html><meta charset='utf-8'><title>Deckbuddy: every screen</title><style>",
            "body{font:14px system-ui,sans-serif;margin:1.5em;background:#f4f4f2;color:#222}",
            "h2{margin-top:2em;border-bottom:1px solid #ccc;padding-bottom:.2em}",
            "table{border-collapse:collapse}td,th{vertical-align:top;padding:.5em .8em .9em 0;text-align:left}",
@@ -78,7 +78,7 @@ def main():
            "nav{position:sticky;top:0;background:#f4f4f2;padding:.5em 0;border-bottom:1px solid #ccc}",
            "nav a{margin-right:1em}iframe{border:1px solid #999;background:#fff}",
            ".web{display:flex;gap:1.5em;flex-wrap:wrap;margin-bottom:2em}",
-           "</style><h1>DDDeck: every screen</h1>",
+           "</style><h1>Deckbuddy: every screen</h1>",
            "<nav><label><input type='checkbox' id='t'> touch targets</label> "
            "<label><input type='checkbox' id='z' checked> 2x</label> "
            "<label><input type='checkbox' id='q'> sizes of fine targets</label> &nbsp; "]

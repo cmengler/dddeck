@@ -566,7 +566,7 @@ int run_shots(const std::string &dir)
   // The start-up and setup screens, in the order a new panel shows them, with the panel's own
   // words (messages.h) and made-up values where it fills some in.
   char wifiQr[96], webQr[96], calNone[120], calGiveUp[120];
-  snprintf(wifiQr, sizeof(wifiQr), MSG_WIFI_QR, "DDDeck-Setup", "k3mw-9xbq-7hfe");
+  snprintf(wifiQr, sizeof(wifiQr), MSG_WIFI_QR, "Deckbuddy-Setup", "k3mw-9xbq-7hfe");
   snprintf(webQr, sizeof(webQr), MSG_WEB_QR, "192.168.178.123", "abcd-efgh");
   snprintf(calNone, sizeof(calNone), MSG_CAL_NO_TOUCH, MSG_CAL_KEEP_STANDARD);
   snprintf(calGiveUp, sizeof(calGiveUp), MSG_CAL_GIVING_UP, MSG_CAL_KEEP_SAVED);
@@ -574,7 +574,7 @@ int run_shots(const std::string &dir)
   wifi.title = MSG_WIFI_SETUP_TITLE;
   wifi.qr = wifiQr;
   wifi.label1 = MSG_WIFI_LABEL_NAME;
-  wifi.value1 = "DDDeck-Setup";
+  wifi.value1 = "Deckbuddy-Setup";
   wifi.label2 = MSG_WIFI_LABEL_PASSWORD;
   wifi.value2 = "k3mw-9xbq-7hfe";
   wifi.note = MSG_WIFI_NOTE;

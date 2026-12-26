@@ -9,6 +9,8 @@
 
 // Every firmware image carries this, followed by the name of its build and a ';', e.g.
 // "dddeck-board:jc4827w543r;". BOARD_ENV names the physical profile even in custom environments.
+// It keeps the project's old name on purpose: panels already in use look for exactly this text, and
+// would refuse an update without it.
 #define FW_BOARD_MARKER "dddeck-board:"
 
 enum class FwVerdict {
@@ -17,7 +19,7 @@ enum class FwVerdict {
   FullBin,    // starts with 0xFF: a -full.bin, which begins with blank flash before the bootloader
   NotImage,   // doesn't start like an ESP32 application
   TooBig,     // more than the spare application slot holds
-  NoStamp,    // no build name in it: not DDDeck, or from before the stamp
+  NoStamp,    // no build name in it: not Deckbuddy, or from before the stamp
   OtherBoard, // built for another board
 };
 

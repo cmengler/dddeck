@@ -38,7 +38,7 @@ static void test_settings_page_escapes_what_it_is_given()
   TEST_ASSERT_FALSE(has(p, "\"onfocus=\"y"));
   TEST_ASSERT_FALSE(has(p, "<mini>"));
   TEST_ASSERT_TRUE(has(p, "A1 &lt;mini&gt; &amp; &quot;co&quot;</option>"));
-  TEST_ASSERT_TRUE(has(p, "<title>DDDeck: A1 &lt;mini&gt;")); // which panel this page belongs to
+  TEST_ASSERT_TRUE(has(p, "<title>Deckbuddy: A1 &lt;mini&gt;")); // which panel this page belongs to
 }
 
 static void test_settings_page_states()
@@ -72,7 +72,7 @@ static void test_settings_page_states()
   TextPage updatable;
   setup_page(updatable, d);
   TEST_ASSERT_TRUE(has(updatable, "version <b>1.2.3</b>, build <b>jc4827w543r</b>"));
-  TEST_ASSERT_TRUE(has(updatable, "dddeck-&lt;version&gt;-jc4827w543r-app.bin")); // which file to pick
+  TEST_ASSERT_TRUE(has(updatable, "deckbuddy-&lt;version&gt;-jc4827w543r-app.bin")); // which file to pick
   TEST_ASSERT_TRUE(has(updatable, "Not the <code>-full.bin</code>"));
   TEST_ASSERT_TRUE(has(updatable, "href='https://github.com/cmengler/dddeck/releases'"));
   TEST_ASSERT_TRUE(has(updatable, "application/octet-stream"));

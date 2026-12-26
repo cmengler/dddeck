@@ -1,6 +1,6 @@
 # Third-party work
 
-DDDeck's own code is under the GNU Affero General Public License v3 (see `LICENSE`).
+Deckbuddy's own code is under the GNU Affero General Public License v3 (see `LICENSE`).
 It includes MIT-licensed code from Bambuddy Panel (copyright 2026 Chris Loidolt); the
 notice is in `NOTICE`. It builds on:
 

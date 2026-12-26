@@ -29,14 +29,14 @@ void page_escape(PageText &p, const char *text)
 void setup_page(PageText &p, const PageData &d)
 {
   if (d.locked) {
-    p += "<!doctype html><meta name='viewport' content='width=device-width'><title>DDDeck</title>"
+    p += "<!doctype html><meta name='viewport' content='width=device-width'><title>Deckbuddy</title>"
          "<form action='/'><label>Enter the current code on the panel "
          "<input name='code' autocomplete='off' required></label> <button>Open settings</button></form>";
     return;
   }
   p += ("<!doctype html><html><head><meta charset='utf-8'>"
          "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-         "<meta name='color-scheme' content='light dark'><title>DDDeck");
+         "<meta name='color-scheme' content='light dark'><title>Deckbuddy");
   if (d.printerName[0]) {
     p += ": ";
     page_escape(p, d.printerName);
@@ -52,7 +52,7 @@ void setup_page(PageText &p, const PageData &d)
          "@media(prefers-color-scheme:dark){body{background:#14181c;color:#e6e6e6}"
          "input,select{background:#1f252b;color:#e6e6e6;border-color:#555}button.s{background:#2c343b;color:#e6e6e6}"
          "small{color:#9aa7b0}.m{background:#1d2a44}.e{background:#4a1f1f}.ok{background:#1d3a22}a{color:#8ab4ff}}"
-         "</style></head><body><h1>DDDeck");
+         "</style></head><body><h1>Deckbuddy");
   if (d.printerName[0]) { // which panel this is: with one panel to a printer, the pages look alike
     p += " <small>for ";
     page_escape(p, d.printerName);
@@ -161,7 +161,7 @@ void setup_page(PageText &p, const PageData &d)
     }
     p += "build <b>";
     page_escape(p, d.board);
-    p += ("</b>.</p><p>Download <code>dddeck-&lt;version&gt;-");
+    p += ("</b>.</p><p>Download <code>deckbuddy-&lt;version&gt;-");
     page_escape(p, d.board);
     p += ("-app.bin</code> from the <a href='https://github.com/cmengler/dddeck/releases' target='_blank' "
            "rel='noopener'>releases</a> and choose it here. Not the <code>-full.bin</code>: that one is for "

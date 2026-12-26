@@ -6,4 +6,4 @@
 #define FW_VERSION "dev"
 #endif
 
-#define FW_USER_AGENT "dddeck/" FW_VERSION
+#define FW_USER_AGENT "deckbuddy/" FW_VERSION

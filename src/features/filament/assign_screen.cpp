@@ -235,7 +235,7 @@ static void build()
   lv_obj_center(spoolHole);
 
   slotArea = part(box, PAD, SLOTS_Y, INNER_W, SLOTS);
-  paint(slotArea, C_PRINT_BG, C_PRINT_TRACK, 12);
+  paint(slotArea, C_PRINT_BG, C_PRINT_TRACK, CARD_R);
   lblPlace = text(slotArea, Text::Hint, C_PRINT_OFF, "");
   lv_obj_center(lblPlace);
 
@@ -243,7 +243,7 @@ static void build()
   make_symbol(btnNext, box, LV_SYMBOL_RIGHT, page_fire, 1, 480 - PAD - 36, SLOTS_Y, 36, SLOTS);
   for (int i = 0; i < ASSIGN_PAGE; i++) {
     lv_obj_t *t = tile[i] = card(box, 0, SLOTS_Y, 0, SLOTS, false);
-    lv_obj_set_style_radius(t, print_px(10), 0);
+    lv_obj_set_style_radius(t, print_px(ROW_R), 0);
     on_tap(t, tile_tap, i);
     lblSlot[i] = text(t, Text::Caps, C_PRINT_DIM, "");
     lv_obj_set_pos(lblSlot[i], print_px(6), print_px(4));
@@ -376,7 +376,7 @@ static void draw(const Snapshot &s, const Roster &r)
   lv_obj_set_width(assignBtn, print_px(INNER_W - left));
   say(assignLbl, in.inFlight ? "Assigning..." : v.button);
   const bool go = v.btn == AssignBtnStyle::Enabled, done = v.btn == AssignBtnStyle::Assigned;
-  paint(assignBtn, go ? C_PRINT_PAUSE : done ? C_PRINT_CARD : C_PRINT_BG, go ? C_PRINT_PAUSE : done ? C_GOOD_LINE : C_PRINT_TRACK, 10);
+  paint(assignBtn, go ? C_PRINT_PAUSE : done ? C_PRINT_CARD : C_PRINT_BG, go ? C_PRINT_PAUSE : done ? C_GOOD_LINE : C_PRINT_TRACK, ROW_R);
   lv_obj_set_style_text_color(assignLbl, lv_color_hex(go ? C_WHITE : done ? C_GOOD_TEXT : C_PRINT_OFF), 0);
 }
 

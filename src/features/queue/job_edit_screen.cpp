@@ -520,7 +520,6 @@ static void draw_schedule(lv_obj_t *b)
     make_symbol(btnStep[i * 2], b, LV_SYMBOL_UP, step_fire, i * 2, x, 0, w, h);
     make_symbol(btnStep[i * 2 + 1], b, LV_SYMBOL_DOWN, step_fire, i * 2 + 1, x, FOOT_Y - 8 - h, w, h);
     lv_obj_t *c = card(b, x, h + 4, w, boxH, true);
-    lv_obj_set_style_radius(c, print_px(10), 0);
     upright(c, 0);
     text(c, Text::Caps, C_PRINT_TEAL, names[i]);
     snprintf(line, sizeof(line), "%d", value[i]);

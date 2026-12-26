@@ -60,8 +60,8 @@ static void style_print_buttons()
     UiButton &b = btn[i];
     const Action &a = actions[i];
     bool under_way = ui_pending(a.cmd, a.arg);
-    lv_obj_set_style_radius(b.btn, print_px(10), 0);
-    if (b.fill) lv_obj_set_style_radius(b.fill, print_px(10), 0);
+    lv_obj_set_style_radius(b.btn, print_px(ROW_R), 0);
+    if (b.fill) lv_obj_set_style_radius(b.fill, print_px(ROW_R), 0);
     // Sora has no pause/play glyphs, so those stay in Montserrat. Stop uses the mockup hold hand.
     if (!btnSym[i]) {
       btnSym[i] = lv_label_create(b.btn);

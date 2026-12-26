@@ -187,7 +187,7 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
 static void symbol_button(lv_obj_t *h, int x, const lv_image_dsc_t *icon, TapFn fn)
 {
   lv_obj_t *c = card(h, x, 0, KEY_W, HEAD_H, false);
-  lv_obj_set_style_radius(c, print_px(10), 0);
+  lv_obj_set_style_radius(c, print_px(ROW_R), 0);
   lv_obj_center(ui_icon(c, icon, C_TEXT));
   on_tap(c, fn, 0);
 }
@@ -346,7 +346,7 @@ static void draw_number(lv_obj_t *b)
   text(c, Text::Caption, v.missing ? C_PRINT_PAUSE_TEXT : C_PRINT_DIM, v.sub, true);
 
   lv_obj_t *show = part(b, 0, BODY_H - showH, w, showH);
-  paint(show, v.go ? C_PRINT_PAUSE : C_PRINT_BG, v.go ? C_PRINT_PAUSE : C_PRINT_TRACK, 10);
+  paint(show, v.go ? C_PRINT_PAUSE : C_PRINT_BG, v.go ? C_PRINT_PAUSE : C_PRINT_TRACK, ROW_R);
   lv_obj_center(text(show, Text::Button, v.go ? C_WHITE : C_PRINT_DIM, v.button));
   if (v.go) on_tap(show, number_show, 0);
 
@@ -354,7 +354,7 @@ static void draw_number(lv_obj_t *b)
   static const int keys[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, PAD_CLEAR, 0, PAD_DELETE};
   for (int i = 0; i < 12; i++) {
     lv_obj_t *k = card(b, INNER_W - padW + i % 3 * (keyW + GAP), i / 3 * (keyH + GAP), keyW, keyH, false);
-    lv_obj_set_style_radius(k, print_px(10), 0);
+    lv_obj_set_style_radius(k, print_px(ROW_R), 0);
     if (keys[i] > 9) lv_obj_set_style_bg_color(k, lv_color_hex(C_PRINT_BG), 0);
     const char digit[] = {(char)('0' + keys[i]), 0};
     lv_obj_center(keys[i] == PAD_DELETE  ? ui_icon(k, &icon_backspace, C_PRINT_QUIET_TEXT)

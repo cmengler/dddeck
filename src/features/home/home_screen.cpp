@@ -64,7 +64,7 @@ static lv_obj_t *build_reset(int x, int y)
   place_button(btnReset, x, y, CARD_W, CARD_H);
   ui_button_set(btnReset, "", Kind::Quiet, true);
   lv_obj_add_flag(btnReset.label, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_set_style_radius(btnReset.fill, print_px(14), 0);
+  lv_obj_set_style_radius(btnReset.fill, print_px(CARD_R - BORDER), 0);
   lv_obj_set_style_bg_color(btnReset.fill, lv_color_hex(C_CARET_OFF), 0);
   return btnReset.btn;
 }
@@ -81,7 +81,7 @@ static void build_card(int i)
   const auto &look = looks[i];
   const int x = PAD + i % 2 * (CARD_W + GAP), y = TOP + i / 2 * (CARD_H + GAP);
   lv_obj_t *o = i == RESET ? build_reset(x, y) : part(box, x, y, CARD_W, CARD_H);
-  paint(o, C_PRINT_CARD, C_PRINT_LINE, 16);
+  paint(o, C_PRINT_CARD, C_PRINT_LINE, CARD_R);
   if (i == RESET) { // the padding is inside, so the hold fills the card from its edge
     o = ui_plain(o);
     lv_obj_set_size(o, lv_pct(100), lv_pct(100));

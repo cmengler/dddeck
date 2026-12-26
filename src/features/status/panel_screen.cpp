@@ -165,7 +165,7 @@ void panel_create(lv_obj_t *mainBox)
     lv_obj_set_size(queueRow[i], lv_pct(100), print_px(kQueueH));
     lv_obj_set_style_bg_color(queueRow[i], lv_color_hex(C_PRINT_QUEUE), 0);
     lv_obj_set_style_bg_opa(queueRow[i], LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(queueRow[i], print_px(8), 0);
+    lv_obj_set_style_radius(queueRow[i], print_px(ROW_R), 0);
     lv_obj_set_style_pad_hor(queueRow[i], print_px(10), 0);
     lv_obj_set_flex_flow(queueRow[i], LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(queueRow[i], LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -200,7 +200,7 @@ void panel_create(lv_obj_t *mainBox)
 
   sideBox = ui_plain(root);
   lv_obj_set_size(sideBox, print_px(kSideW), print_px(CARD_H));
-  lv_obj_set_style_radius(sideBox, print_px(12), 0);
+  lv_obj_set_style_radius(sideBox, print_px(CARD_R), 0);
   lv_obj_set_style_border_width(sideBox, print_px(2), 0);
   lv_obj_set_style_bg_opa(sideBox, LV_OPA_COVER, 0);
   lv_obj_set_style_pad_all(sideBox, print_px(10), 0);
@@ -225,7 +225,7 @@ void panel_create(lv_obj_t *mainBox)
   lv_obj_set_size(errBox, lv_pct(100), print_px(VIEW_H));
   lv_obj_set_style_bg_color(errBox, lv_color_hex(C_PRINT_ERR_BG), 0);
   lv_obj_set_style_bg_opa(errBox, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(errBox, print_px(12), 0);
+  lv_obj_set_style_radius(errBox, print_px(CARD_R), 0);
   lv_obj_set_style_border_width(errBox, print_px(2), 0);
   lv_obj_set_style_border_color(errBox, lv_color_hex(C_PRINT_STOP), 0);
   lv_obj_set_style_pad_all(errBox, print_px(12), 0);

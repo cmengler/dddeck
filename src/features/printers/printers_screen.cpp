@@ -153,7 +153,6 @@ static void draw(const Snapshot &, const Roster &)
     const PrinterCard &p = roster.printers[w.first + i];
     tileId[i] = p.id;
     draw_printer_tile(tile[i], i, w.pages, p, p.id == highlightId || p.id == openingId, true);
-    ui_show(tile[i].pill, p.pill == PrinterPill::Paused || p.pill == PrinterPill::Error);
   }
 }
 

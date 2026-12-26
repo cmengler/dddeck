@@ -768,7 +768,8 @@ void ui_update(const Snapshot &incoming)
   else if (!pressedSince) pressedSince = millis();
   bool holding = pressed && millis() - pressedSince < PRESS_FREEZE_MS;
 
-  if (holding && (s.reachable != ui_session.rendered.reachable || s.httpCode != ui_session.rendered.httpCode || strcmp(s.state, ui_session.rendered.state) ||
+  // Not on Home: the hold there doesn't act on the printer.
+  if (holding && !home_showing() && (s.reachable != ui_session.rendered.reachable || s.httpCode != ui_session.rendered.httpCode || strcmp(s.state, ui_session.rendered.state) ||
                   s.runningId != ui_session.rendered.runningId || s.fileIdentity != ui_session.rendered.fileIdentity ||
                   s.currentArchive != ui_session.rendered.currentArchive || s.nextId != ui_session.rendered.nextId ||
                   s.runId != ui_session.rendered.runId || s.archiveId != ui_session.rendered.archiveId)) {
@@ -780,7 +781,8 @@ void ui_update(const Snapshot &incoming)
   // (or at once when it failed: nothing is going to change).
   if (s.toastSeq != shownToast) {
     shownToast = s.toastSeq;
-    // A task marked done, or a job moved, says so in its own row (ui_tasks.cpp): a band there would lie over Back and the page buttons. A failure is said in the band wherever it happens.
+    // A task marked done, or a job moved, says so where it was pressed (ui_task.cpp, ui_queue.cpp): a band there
+    // would lie over Back and the page buttons. A failure is said in the band wherever it happens.
     bool inRow = !s.toastBad && ui_session.pend.active &&
                  ((ui_session.pend.cmd == Command::PerformTask && tasks_showing()) ||
                   (ui_session.pend.cmd == Command::QueueEdit && jobedit_showing() && !strstr(s.toast, "but")) ||

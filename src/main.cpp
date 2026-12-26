@@ -129,7 +129,7 @@ static void connect(bool force)
   }
 }
 
-// "Open settings" and the gear on the running panel end here: the settings page and the poller
+// "Open settings" and Reset Device on the running panel end here: the settings page and the poller
 // are not run side by side, so the panel starts again and goes where it was asked to.
 void panel_restart(bool intoSettings)
 {
@@ -168,7 +168,7 @@ void setup()
   display_begin();
   ui_begin();
   settings_load();
-  // Asked for from the running panel (the gear, or "Open settings"): go straight there.
+  // Asked for from the running panel (Reset Device, or "Open settings"): go straight there.
   const bool asked = settings_take_setup_request();
   // A new panel goes into setup anyway; asking it to touch the screen would only confuse.
   const bool offerSetup = settings.complete() && !asked;

@@ -416,20 +416,53 @@ void parse_last_print(JsonDocument &doc, int printerId, Snapshot &s)
 void tasks_filter(JsonDocument &filter)
 {
   for (const char *k : {"last_performed_at", "id", "maintenance_type_name", "enabled", "interval_type", "hours_until_due",
-                        "days_until_due", "is_due", "is_warning"})
+                        "days_until_due", "count_until_due", "is_due", "is_warning", "interval_hours",
+                        "hours_since_maintenance", "days_since_maintenance", "count_since_maintenance"})
     filter["maintenance_items"][0][k] = true;
 }
 
-// Hours until due, for ordering; a day counts as 24 hours. Rough (print hours against calendar
-// days), but it puts the list in the order a person expects.
-// A task Bambuddy gave no time for goes last among its equals.
-static float hours_left(const Task &t) { return !t.timed ? 1e9f : t.days ? t.left * 24 : t.left; }
+// Hours until due, for ordering only. Rough: print hours against calendar days, and for what is
+// counted a guess of 2 hours a print and 20 g of filament an hour. It puts the list in the order
+// a person expects. A task Bambuddy gave no time for goes last among its equals.
+static float hours_left(const Task &t)
+{
+  if (!t.timed) return 1e9f;
+  switch (t.unit) {
+  case TaskUnit::Days:   return t.left * 24;
+  case TaskUnit::Prints: return t.left * 2;
+  case TaskUnit::Grams:  return t.left / 20;
+  case TaskUnit::Hours:  break;
+  }
+  return t.left;
+}
 
 // Due first, then due soon, then by time left.
-static bool more_urgent(const Task &a, const Task &b)
+bool more_urgent(const Task &a, const Task &b)
 {
   if (a.level != b.level) return a.level > b.level;
   return hours_left(a) < hours_left(b);
+}
+
+// What the task is counted in, and which fields say how much is left and gone. False for a type this
+// panel doesn't know. An older Bambuddy sends no type, or no count for prints and grams.
+static bool task_unit(JsonVariantConst type, TaskUnit &unit, const char *&left, const char *&since)
+{
+  static const struct {
+    const char *type, *left, *since;
+    TaskUnit unit;
+  } known[] = {{"hours", "hours_until_due", "hours_since_maintenance", TaskUnit::Hours},
+               {"days", "days_until_due", "days_since_maintenance", TaskUnit::Days},
+               {"prints", "count_until_due", "count_since_maintenance", TaskUnit::Prints},
+               {"grams", "count_until_due", "count_since_maintenance", TaskUnit::Grams}};
+  const char *name = type.isNull() ? "hours" : type | "";
+  for (const auto &k : known)
+    if (strcmp(name, k.type) == 0) {
+      unit = k.unit;
+      left = k.left;
+      since = k.since;
+      return true;
+    }
+  return false;
 }
 
 // Keeps the MAX_TASKS most urgent tasks, most urgent first.
@@ -447,10 +480,13 @@ void parse_tasks(JsonDocument &doc, Snapshot &s)
     t.id = item["id"] | 0;
     t.lastPerformed = field_hash(item["last_performed_at"] | "");
     copy_ascii(t.name, sizeof(t.name), item["maintenance_type_name"]);
-    t.days = strcmp(item["interval_type"] | "hours", "days") == 0;
-    JsonVariantConst left = item[t.days ? "days_until_due" : "hours_until_due"];
-    t.timed = left.is<float>();
-    t.left = number(left, 0, -100000, 100000);
+    t.performed = *(item["last_performed_at"] | "") != 0;
+    const char *left = nullptr, *since = nullptr;
+    t.unitKnown = task_unit(item["interval_type"], t.unit, left, since);
+    t.timed = t.unitKnown && item[left].is<float>();
+    if (t.timed) t.left = number(item[left], 0, -1000000, 1000000);
+    t.interval = number(item["interval_hours"], 0, 0, 1000000); // in the task's own unit, whatever its name
+    if (t.unitKnown && item[since].is<float>()) t.since = number(item[since], 0, 0, 1000000);
     t.level = (item["is_due"] | false) ? 2 : (item["is_warning"] | false) ? 1 : 0;
     if (t.level == 2) s.tasksDue++;
     if (t.level == 1) s.tasksWarn++;

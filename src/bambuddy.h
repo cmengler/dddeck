@@ -3,15 +3,22 @@
 #pragma once
 #include <Arduino.h>
 
+// What a maintenance task is counted in: print hours, calendar days, prints, grams of filament.
+enum class TaskUnit : uint8_t { Hours, Days, Prints, Grams };
+
 // One maintenance task for this printer, as Bambuddy tracks it.
 struct Task {
   uint32_t lastPerformed = 0;
   int id = 0;
-  char name[28] = "";
+  float left = 0;     // in `unit`, until due; negative when overdue
+  char name[48] = "";
   uint8_t level = 0;  // 0 fine, 1 due soon, 2 due
-  bool days = false;  // counted in calendar days, else in print hours
-  float left = 0;     // days or hours until due; negative when overdue
-  bool timed = true;  // false when Bambuddy sent no time: `left` means nothing then
+  TaskUnit unit = TaskUnit::Hours;
+  bool timed = true;  // false when Bambuddy didn't say how much is left: `left` means nothing then
+  bool unitKnown = true; // false for a unit this panel doesn't know: `unit` and the numbers in it mean nothing then
+  bool performed = false; // it has been done at least once
+  float interval = 0; // in `unit`; 0 when Bambuddy gave none
+  float since = -1;   // in `unit`, since it was last done; -1 when Bambuddy didn't say
 };
 
 static const int MAX_TASKS = 12;

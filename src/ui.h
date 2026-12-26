@@ -1,5 +1,5 @@
 // The panel's screens: a status screen whose words and buttons follow the printer's state, the
-// maintenance screen (ui_tasks.cpp), message screens for start-up and setup, and touch
+// maintenance screens (ui_tasks.cpp), message screens for start-up and setup, and touch
 // calibration.
 #pragma once
 #include "bambuddy.h"

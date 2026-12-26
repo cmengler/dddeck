@@ -241,10 +241,8 @@ static void build()
 
   make_symbol(btnPrev, box, LV_SYMBOL_LEFT, page_fire, -1, PAD, SLOTS_Y, 36, SLOTS);
   make_symbol(btnNext, box, LV_SYMBOL_RIGHT, page_fire, 1, 480 - PAD - 36, SLOTS_Y, 36, SLOTS);
-  const int tileX0 = PAD + 36 + GAP;
-  const int tileW = (INNER_W - 72 - 2 * GAP - 3 * GAP) / 4;
   for (int i = 0; i < ASSIGN_PAGE; i++) {
-    lv_obj_t *t = tile[i] = card(box, tileX0 + i * (tileW + GAP), SLOTS_Y, tileW, SLOTS, false);
+    lv_obj_t *t = tile[i] = card(box, 0, SLOTS_Y, 0, SLOTS, false);
     lv_obj_set_style_radius(t, print_px(10), 0);
     on_tap(t, tile_tap, i);
     lblSlot[i] = text(t, Text::Caps, C_PRINT_DIM, "");
@@ -252,10 +250,8 @@ static void build()
     swatch[i] = part(t, 6, 20, 18, 18);
     lblType[i] = text(t, Text::RowTitle, C_TEXT, "");
     lv_obj_set_pos(lblType[i], print_px(29), print_px(20));
-    lv_obj_set_width(lblType[i], print_px(tileW - 4 - 29 - 2));
     lblColor[i] = text(t, Text::Caption, C_PRINT_DIM, "");
     lv_obj_set_pos(lblColor[i], print_px(6), print_px(42));
-    lv_obj_set_width(lblColor[i], print_px(tileW - 4 - 12));
   }
 
   assignBtn = part(box, PAD, BTN_Y, INNER_W, BTN_H);
@@ -281,6 +277,15 @@ static void draw_card(int i, bool filled)
   else say(lblTap[i], i == PRINTER ? "Tap to choose" : "Tap to search");
   lv_obj_align(lblScan[i], LV_ALIGN_TOP_MID, 0, print_px(drawnReader ? 38 : 22));
   lv_obj_align(lblTap[i], LV_ALIGN_TOP_MID, 0, print_px(drawnReader ? 58 : 42));
+}
+
+static void place_tile(int i, int pages) // between the arrows when there are any
+{
+  const int left = pages > 1 ? 36 + GAP : 0, w = (INNER_W - 2 * left - 3 * GAP) / ASSIGN_PAGE;
+  lv_obj_set_x(tile[i], print_px(PAD + left + i * (w + GAP)));
+  lv_obj_set_width(tile[i], print_px(w));
+  lv_obj_set_width(lblType[i], print_px(w - 4 - 29 - 2));
+  lv_obj_set_width(lblColor[i], print_px(w - 4 - 12));
 }
 
 static void draw_tile(int i, const AssignTile &t, bool live)
@@ -326,7 +331,7 @@ static void draw(const Snapshot &s, const Roster &r)
   say(lblHint, v.hint);
   lv_obj_set_style_text_color(lblHint, lv_color_hex(tone), 0);
   char mark[16] = "";
-  if (v.showSlots) page_mark(mark, sizeof(mark), v.page, v.pages);
+  if (v.showSlots && v.pages > 1) page_mark(mark, sizeof(mark), v.page, v.pages);
   say(lblPage, mark);
   lv_obj_align(lblPage, LV_ALIGN_TOP_RIGHT, print_px(-PAD), print_px(PAD + 12));
 
@@ -352,13 +357,15 @@ static void draw(const Snapshot &s, const Roster &r)
 
   ui_show(slotArea, !v.showSlots);
   say(lblPlace, v.slotPlaceholder);
-  ui_show(btnPrev.btn, v.showSlots);
-  ui_show(btnNext.btn, v.showSlots);
+  const bool paged = v.showSlots && v.pages > 1;
+  ui_show(btnPrev.btn, paged);
+  ui_show(btnNext.btn, paged);
   page_arrow_look(btnPrev, v.prevOn);
   page_arrow_look(btnNext, v.nextOn);
   for (int i = 0; i < ASSIGN_PAGE; i++) {
     const bool on = v.showSlots && i < v.tileCount;
     ui_show(tile[i], on);
+    if (on) place_tile(i, v.pages);
     if (on) draw_tile(i, v.tiles[i], v.tilesLive);
   }
 

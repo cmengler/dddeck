@@ -138,10 +138,11 @@ static bool tick(const Snapshot &, const Roster &)
   return true;
 }
 
-static void draw_rows()
+static void draw_rows(int pages)
 {
   char due[48];
   for (int row = 0; row < TASK_ROWS; row++) {
+    lv_obj_set_width(taskRow[row], print_px(list_width(pages)));
     const int i = page * TASK_ROWS + row;
     ui_show(taskRow[row], i < shownCount);
     if (i >= shownCount) continue;
@@ -181,7 +182,7 @@ static void draw(const Snapshot &s, const Roster &)
   const PrinterWindow w = printer_window(shownCount, page);
   page = w.page;
   draw_pager(pager, w.page, w.pages);
-  draw_rows();
+  draw_rows(w.pages);
 }
 
 // Quiet when nothing is due. Due or due soon: orange ground, light icon and count.

@@ -293,6 +293,7 @@ static void draw_list()
   const int n = bambuddy_queue(w.first, items, QUEUE_ROWS);
   for (int i = 0; i < QUEUE_ROWS; i++) {
     ui_show(row[i], i < n);
+    lv_obj_set_width(row[i], print_px(list_width(w.pages)));
     rowId[i] = i < n ? items[i].id : 0;
     if (i >= n) continue;
     const QueueItem &q = items[i];

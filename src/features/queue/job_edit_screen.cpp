@@ -301,7 +301,7 @@ static void draw_target(lv_obj_t *b)
 
 static void draw_printers(lv_obj_t *b, const Roster &r)
 {
-  const int gap = 6, tileW = (INNER_W - 48 - 8 - gap) / 2, tileH = (FOOT_Y - 6 - gap) / 2;
+  const int gap = 6, tileH = (FOOT_Y - 6 - gap) / 2;
   const PrinterCard *fit[MAX_PRINTERS];
   int n = 0, hidden = 0;
   for (int i = 0; i < r.count; i++) {
@@ -315,6 +315,7 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
   const int pages = n ? (n + JOB_TILES - 1) / JOB_TILES : 1;
   if (page >= pages) page = pages - 1;
   if (page < 0) page = 0;
+  const int tileW = (list_width(pages) - gap) / 2;
   if (!n) statement(b, FOOT_Y - 6, r.known ? "No printer here can run this file." : "The printers haven't been read yet.");
   for (int i = 0; i < JOB_TILES && page * JOB_TILES + i < n; i++) {
     const PrinterCard &p = *fit[page * JOB_TILES + i];
@@ -331,10 +332,8 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
     printer_pill(c, p.pill);
     on_tap(c, printer_tap, p.id);
   }
-  if (pages > 1) {
-    make_pager(pager, b, page_fire, FOOT_Y - 6, 52);
-    draw_pager(pager, page, pages);
-  }
+  make_pager(pager, b, page_fire, FOOT_Y - 6, 52);
+  draw_pager(pager, page, pages);
   next_button(b, "Next", next_fire, job_can_go_on(step, draft, store.trays));
 }
 
@@ -411,13 +410,11 @@ static void draw_filament(lv_obj_t *b)
   const int pages = j.filamentCount ? (j.filamentCount + JOB_FILAMENT_ROWS - 1) / JOB_FILAMENT_ROWS : 1;
   if (page >= pages) page = pages - 1;
   if (page < 0) page = 0;
-  const int gap = 6, h = (FOOT_Y - 6 - 2 * gap) / JOB_FILAMENT_ROWS, w = pages > 1 ? INNER_W - 56 : INNER_W;
+  const int gap = 6, h = (FOOT_Y - 6 - 2 * gap) / JOB_FILAMENT_ROWS, w = list_width(pages);
   for (int i = 0; i < JOB_FILAMENT_ROWS && page * JOB_FILAMENT_ROWS + i < j.filamentCount; i++)
     filament_row(b, page * JOB_FILAMENT_ROWS + i, i * (h + gap), w, h);
-  if (pages > 1) {
-    make_pager(pager, b, page_fire, FOOT_Y - 6, 52);
-    draw_pager(pager, page, pages);
-  }
+  make_pager(pager, b, page_fire, FOOT_Y - 6, 52);
+  draw_pager(pager, page, pages);
   char cost[24];
   job_cost(cost, sizeof(cost), j);
   if (cost[0]) {

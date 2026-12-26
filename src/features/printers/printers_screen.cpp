@@ -295,6 +295,9 @@ static void draw(const Snapshot &, const Roster &)
   build();
   PrinterWindow w = printer_window(roster.count, page);
   page = w.page;
+  ui_show(btnUp.btn, w.pages > 1);
+  ui_show(btnDown.btn, w.pages > 1);
+  ui_show(lblPage, w.pages > 1);
   page_arrow_look(btnUp, w.up);
   page_arrow_look(btnDown, w.down);
   char line[16];

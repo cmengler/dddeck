@@ -173,8 +173,8 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
     if (r.printers[i].id == current) page = i / TILES;
   findCurrent = false;
   const int pages = pages_for(r.count, TILES);
-  const int w = (LIST_W - GAP) / 2, h = (BODY_H - GAP) / 2;
-  if (!r.count) list_note(b, LIST_W, r.known ? "Bambuddy has no printers." : "The printers haven't been read yet.");
+  const int w = (list_width(pages) - GAP) / 2, h = (BODY_H - GAP) / 2;
+  if (!r.count) list_note(b, INNER_W, r.known ? "Bambuddy has no printers." : "The printers haven't been read yet.");
   for (int i = 0; i < TILES && page * TILES + i < r.count; i++) {
     const PrinterCard &p = r.printers[page * TILES + i];
     lv_obj_t *c = card(b, i % 2 * (w + GAP), i / 2 * (h + GAP), w, h, p.id == current);
@@ -252,11 +252,11 @@ static void draw_spools(lv_obj_t *b)
   spools_at(0, 0, total);
   const int pages = pages_for(total, ROWS);
   const int got = why ? 0 : spools_at(page * ROWS, ROWS, total);
-  if (!got) list_note(b, LIST_W, why ? why : number ? "No spool with this number." : "No spools match. Change material or colour.");
+  if (!got) list_note(b, INNER_W, why ? why : number ? "No spool with this number." : "No spools match. Change material or colour.");
   const int gap = 4, rowH = (BODY_H - (ROWS - 1) * gap) / ROWS;
   for (int i = 0; i < got; i++) {
     const Spool &sp = shown[i];
-    lv_obj_t *r = list_row(b, 0, i * (rowH + gap), LIST_W, rowH, 10, 12, sp.id == current);
+    lv_obj_t *r = list_row(b, 0, i * (rowH + gap), list_width(pages), rowH, 10, 12, sp.id == current);
     spool_swatch(r, sp.rgb);
     lv_obj_t *names = column(r, 0);
     char line[48];

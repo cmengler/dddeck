@@ -98,12 +98,12 @@ static bool tick(const Snapshot &, const Roster &)
   return true;
 }
 
-static void draw_row(lv_obj_t *b, int i, const Snapshot &s, const Slot &slot)
+static void draw_row(lv_obj_t *b, int i, int w, const Snapshot &s, const Slot &slot)
 {
   SlotRow v;
   resolve_slot_row(s, slot, v);
   const bool live = v.live && ui_can_write();
-  lv_obj_t *r = list_row(b, 0, i * (ROW_H + ROW_GAP), LIST_W, ROW_H, 8, 8);
+  lv_obj_t *r = list_row(b, 0, i * (ROW_H + ROW_GAP), w, ROW_H, 8, 8);
   lv_obj_set_width(text(r, Text::CellTitle, C_PRINT_DIM, v.slot), print_px(36));
   if (v.swatch) spool_swatch(r, v.rgb);
   else part(r, 0, 0, 28, 28); // nothing there; the words still line up
@@ -137,7 +137,7 @@ static void draw(const Snapshot &s, const Roster &r)
   }
   const PrinterWindow w = printer_window(s.slotCount, page); // four rows to a page here too
   page = w.page;
-  for (int i = 0; i < w.count; i++) draw_row(b, i, s, s.slots[w.first + i]);
+  for (int i = 0; i < w.count; i++) draw_row(b, i, list_width(w.pages), s, s.slots[w.first + i]);
   make_pager(pager, b, page_fire);
   draw_pager(pager, w.page, w.pages);
 }

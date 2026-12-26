@@ -379,7 +379,7 @@ int run_shots(const std::string &dir)
   cur.taskCount = 1;
   cur.seq = nextSeq();
   spin(50);
-  if (!expect(!shows(name.c_str()) && shows("1/1") && shows(cur.tasks[0].name), "a task that is gone didn't lead back to the list")) return 1;
+  if (!expect(!shows(name.c_str()) && !shows("1/1") && shows(cur.tasks[0].name), "a task that is gone didn't lead back to the list")) return 1;
 
   // A failure is said in the band, and the button comes back.
   tap(disp, label_target(cur.tasks[0].name));
@@ -454,7 +454,7 @@ int run_shots(const std::string &dir)
   cur.taskCount = 3;
   cur.seq = nextSeq();
   spin(50);
-  if (!expect(shows("1/1") && shows(cur.tasks[0].name), "a shorter list left an empty page")) return 1;
+  if (!expect(!shows("1/1") && shows(cur.tasks[0].name), "a shorter list left an empty page")) return 1;
   tap(disp, button(LV_SYMBOL_LEFT));
 
   // The other lists: every page of each.

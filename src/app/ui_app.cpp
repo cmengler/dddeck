@@ -11,6 +11,7 @@
 #include "features/status/status_screen.h"
 #include "bambuddy/api.h"
 #include "bambuddy/command_rules.h"
+#include "bambuddy/printer_state.h"
 #include "platform/display.h"
 #include "ui/backlight.h"
 #include "ui/command.h"
@@ -235,7 +236,7 @@ void ui_update(const Snapshot &incoming)
     format_lost(buf, sizeof(buf), s);
     if (!ui_session.lostShown) ui_redraw_soon(); // the buttons go quiet
     // Paused already has the mockup side box for this; other states keep the band.
-    if (!(s.connected && strcmp(s.state, "PAUSE") == 0)) ui_notice_draw(buf, true);
+    if (!(s.connected && printer_is(s, "PAUSE"))) ui_notice_draw(buf, true);
     ui_session.lostShown = true;
   } else if (!lost && ui_session.lostShown) {
     ui_notice_hide();

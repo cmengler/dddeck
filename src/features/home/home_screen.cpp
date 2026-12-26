@@ -27,19 +27,10 @@ enum { PRINTERS, ASSIGN, QUEUE, RESET, CARDS };
 static lv_obj_t *box, *lblTitle, *lblFleet, *dot, *lblLink;
 static lv_obj_t *lblHint[CARDS], *hintIcon;
 static UiButton btnReset;
-static char lastFleet[40] = "";
-static char lastWaiting[24] = "";
 static char lastLink[20] = "";
 static uint32_t lastLinkColor = 0;
 static bool lastKnown = false;
 static uint32_t shownQueue = 0;
-
-static void set_text(lv_obj_t *lbl, char *cache, size_t n, const char *text)
-{
-  if (strcmp(cache, text) == 0) return;
-  snprintf(cache, n, "%s", text);
-  lv_label_set_text(lbl, text);
-}
 
 static void card_fire(lv_event_t *e)
 {
@@ -180,13 +171,13 @@ static void draw(const Snapshot &, const Roster &r)
   if (!r.known) snprintf(fleet, sizeof(fleet), "Asking Bambuddy...");
   else if (r.count == 1) snprintf(fleet, sizeof(fleet), "1 printer · %d printing", r.printing);
   else snprintf(fleet, sizeof(fleet), "%d printers · %d printing", r.count, r.printing);
-  set_text(lblFleet, lastFleet, sizeof(lastFleet), fleet);
+  say(lblFleet, fleet);
 
   QueueInfo queue;
   bambuddy_queue_info(queue);
   char waiting[24];
   queue_hint(waiting, sizeof(waiting), queue);
-  set_text(lblHint[QUEUE], lastWaiting, sizeof(lastWaiting), waiting);
+  say(lblHint[QUEUE], waiting);
   shownQueue = queue.seq;
 
   const char *link = r.known ? "Connected" : "No connection";

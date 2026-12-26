@@ -2,8 +2,6 @@
 #include "ui/metrics.h"
 #include "ui/theme.h"
 
-static int line_height(const lv_font_t *f) { return lv_font_get_line_height(f); }
-
 lv_obj_t *ui_plain(lv_obj_t *parent)
 {
   lv_obj_t *o = lv_obj_create(parent);
@@ -32,7 +30,7 @@ lv_obj_t *ui_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, int 
   lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
   lv_obj_set_pos(l, px(x), px(y));
   if (w) lv_obj_set_width(l, px(w));
-  lv_obj_set_height(l, line_height(font));
+  lv_obj_set_height(l, lv_font_get_line_height(font));
   lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
   lv_label_set_text(l, "");
   return l;
@@ -44,7 +42,7 @@ int ui_text_lines(const char *text, const lv_font_t *font, int widthPx, int *wid
   lv_point_t size;
   lv_text_get_size(&size, text, font, 0, 0, widthPx, LV_TEXT_FLAG_NONE);
   if (widest) *widest = size.x;
-  int h = line_height(font);
+  int h = lv_font_get_line_height(font);
   return size.y <= h ? 1 : (size.y + h - 1) / h;
 }
 
@@ -55,7 +53,7 @@ void ui_set_text(lv_obj_t *label, const char *text, int maxLines)
   int lines = ui_text_lines(text, font, lv_obj_get_content_width(label));
   if (lines > maxLines) lines = maxLines;
   lv_obj_set_style_text_line_space(label, 0, 0);
-  lv_obj_set_height(label, lines * line_height(font));
+  lv_obj_set_height(label, lines * lv_font_get_line_height(font));
   lv_label_set_text(label, text);
 }
 

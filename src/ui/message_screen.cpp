@@ -20,8 +20,6 @@ static lv_obj_t *lblCal, *crossH, *crossV;
 static void nothing() {}
 static void (*cover)() = nothing;
 
-static int line_height(const lv_font_t *f) { return lv_font_get_line_height(f); }
-
 // The calibration cross: odd sizes in pixels, so it has a centre pixel.
 #define CROSS_LEN (px(33) | 1)
 #define CROSS_THICK (px(3) | 1)
@@ -188,7 +186,7 @@ void ui_code(const CodeScreen &c)
     if (i == 1 || i == 3) {
       const lv_font_t *f = ui_fit_font(text[i], lv_obj_get_width(lblCode[i]), 1, i == 3 ? ui.large : ui.medium);
       lv_obj_set_style_text_font(lblCode[i], f, 0);
-      lv_obj_set_height(lblCode[i], line_height(f));
+      lv_obj_set_height(lblCode[i], lv_font_get_line_height(f));
     }
     lv_label_set_text(lblCode[i], text[i]);
   }

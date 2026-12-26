@@ -7,8 +7,6 @@
 #include <Arduino.h>
 #include <cstdio>
 
-static int line_height(const lv_font_t *f) { return lv_font_get_line_height(f); }
-
 static void style_button(UiButton &b)
 {
   uint32_t bg = C_CHIP, text = C_TEXT, fill = C_FILL_QUIET, border = 0;
@@ -130,7 +128,7 @@ void ui_button_set(UiButton &b, const char *text, Kind kind, bool hold, Icon ico
   int lines = 1;
   for (const char *p = text; *p; p++) lines += *p == '\n';
   const lv_font_t *font = ui_fit_font(buf, lv_obj_get_width(b.btn) - px(12), lines, ui.medium);
-  if (lines * line_height(font) > lv_obj_get_height(b.btn) - px(4)) font = ui.small;
+  if (lines * lv_font_get_line_height(font) > lv_obj_get_height(b.btn) - px(4)) font = ui.small;
   lv_obj_set_style_text_font(b.label, font, 0);
   lv_label_set_text(b.label, buf);
   set_fill(b, 0);

@@ -3,13 +3,12 @@
 #include "bambuddy/api.h"
 #include "bambuddy/parse.h"
 #include "bambuddy/print_queue.h"
+#include "bambuddy/printer_state.h"
 #include "bambuddy/spools.h"
 #include "bambuddy/text.h"
 
 #include <cstdio>
 #include <cstring>
-
-static bool is(const Snapshot &s, const char *state) { return strcmp(s.state, state) == 0; }
 
 static bool due(bool stale, uint32_t at, uint32_t every) { return stale || millis() - at >= every; }
 
@@ -56,12 +55,12 @@ void poll_once(Poller &p, Snapshot &s, FetchFn fetch, void *ctx)
   // Between Bambuddy sending a job and the printer taking it up, the printer still reports
   // whatever it was doing before (idle, or the last print finished) and the queue no longer
   // lists the job as waiting. Bambuddy's queue says "printing" for it all the same.
-  bool atWork = is(s, "RUNNING") || is(s, "PAUSE") || is(s, "PREPARE") || is(s, "SLICING");
+  const bool atWork = printer_active(s);
   if (atWork && s.runningId != 0) p.workedOnId = s.runningId;
   s.sending = s.connected && !atWork && s.runningId != 0 && s.runningId != p.workedOnId;
 
   // The outcome question belongs to a finished print; while one is under way there is none.
-  if (is(s, "RUNNING") || is(s, "PAUSE") || is(s, "PREPARE") || is(s, "SLICING")) {
+  if (atWork) {
     s.verdictPending = false;
   } else {
     JsonDocument filter;

@@ -42,8 +42,6 @@ static Roster roster;
 static const lv_font_t *cardPctFont = nullptr; // the percent while printing
 static int cardInner = 0;                      // the width the percent and the state word share
 
-static int line_h(const lv_font_t *f) { return lv_font_get_line_height(f); }
-
 static int rail_x() { return ui.uw - RAIL_GAP - TARGET; }
 static int body_top() { return MARGIN + 40; } // room for Back to Home
 static int body_h() { return ui.uh - body_top() - MARGIN; }
@@ -53,12 +51,6 @@ static int text_w(const char *text, const lv_font_t *font)
   lv_point_t size;
   lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
   return size.x;
-}
-
-static void hidden(lv_obj_t *o, bool hide)
-{
-  if (hide) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-  else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void back_fire(UiButton &)
@@ -111,7 +103,7 @@ void printers_create(lv_obj_t *header)
 void printers_set_back(bool on)
 {
   if (!btnBack.btn) return;
-  hidden(btnBack.btn, !on);
+  ui_show(btnBack.btn, on);
 }
 
 void printers_note(int printerId)
@@ -182,8 +174,8 @@ static void build()
   const int barH = px(6);
   // The large percent when the card has room for it under the name and model; otherwise the
   // middle size, so a 320-wide panel does not stack the lines into each other.
-  int room = px(cardH) - padY * 2 - line_h(ui.small) * 2 - px(4) - barH - px(4);
-  const lv_font_t *pctFont = line_h(ui.large) <= room ? ui.large : ui.medium;
+  int room = px(cardH) - padY * 2 - lv_font_get_line_height(ui.small) * 2 - px(4) - barH - px(4);
+  const lv_font_t *pctFont = lv_font_get_line_height(ui.large) <= room ? ui.large : ui.medium;
   cardPctFont = pctFont;
   cardInner = innerW;
 
@@ -203,10 +195,10 @@ static void build()
     lv_obj_set_width(lblName[i], innerW);
 
     lblModel[i] = ui_label(r, ui.small, C_DIM, 0, 0, 0);
-    lv_obj_set_pos(lblModel[i], padX, padY + line_h(ui.small));
+    lv_obj_set_pos(lblModel[i], padX, padY + lv_font_get_line_height(ui.small));
     lv_obj_set_width(lblModel[i], innerW);
 
-    int pctY = px(cardH) - padY - barH - px(4) - line_h(pctFont);
+    int pctY = px(cardH) - padY - barH - px(4) - lv_font_get_line_height(pctFont);
     lblPct[i] = ui_label(r, pctFont, C_TEXT, 0, 0, 0);
     lv_obj_set_pos(lblPct[i], padX, pctY);
     lv_obj_set_width(lblPct[i], LV_SIZE_CONTENT);
@@ -279,26 +271,26 @@ static void style_card(int slot, const PrinterCard &card, bool on)
   lv_obj_set_style_text_color(lblName[slot], lv_color_hex(nameColor), 0);
   lv_label_set_text(lblName[slot], card.name[0] ? card.name : "Printer");
   lv_label_set_text(lblModel[slot], card.model);
-  hidden(lblModel[slot], !card.model[0]);
+  ui_show(lblModel[slot], card.model[0] != 0);
   lv_obj_set_style_text_color(lblState[slot], lv_color_hex(stateColor), 0);
   lv_label_set_text(lblState[slot], state);
-  hidden(lblState[slot], !state[0]);
+  ui_show(lblState[slot], state[0] != 0);
   // The large percent when it fits beside "Paused"; the small one when the card is too narrow
   // for both, so the two words stay apart.
   const lv_font_t *font = cardPctFont;
   if (state[0] && pct[0] && text_w(pct, font) + text_w(state, ui.small) + px(8) > cardInner)
     font = ui.small;
   lv_obj_set_style_text_font(lblPct[slot], font, 0);
-  lv_obj_set_height(lblPct[slot], line_h(font));
+  lv_obj_set_height(lblPct[slot], lv_font_get_line_height(font));
   lv_obj_set_style_text_color(lblPct[slot], lv_color_hex(pctColor), 0);
   lv_label_set_text(lblPct[slot], pct);
-  hidden(lblPct[slot], !pct[0]);
+  ui_show(lblPct[slot], pct[0] != 0);
   const int lift = -(px(8) + px(6) + px(4));
   lv_obj_update_layout(lblPct[slot]);
   lv_obj_update_layout(lblState[slot]);
   lv_obj_align(lblPct[slot], LV_ALIGN_BOTTOM_LEFT, px(4), lift);
   lv_obj_align(lblState[slot], LV_ALIGN_BOTTOM_RIGHT, -px(4), lift);
-  hidden(bar[slot], !barOn);
+  ui_show(bar[slot], barOn);
   if (barOn) {
     lv_obj_set_style_bg_color(bar[slot], lv_color_hex(barColor), LV_PART_INDICATOR);
     lv_bar_set_value(bar[slot], shown, LV_ANIM_OFF);
@@ -318,7 +310,7 @@ static void place_dots(const PrinterWindow &w)
   int x = railX + (TARGET - DOT) / 2;
   for (int i = 0; i < MAX_PAGES; i++) {
     bool on = i < pages;
-    hidden(dot[i], !on);
+    ui_show(dot[i], on);
     if (!on) continue;
     lv_obj_set_pos(dot[i], px(x), px(y + i * (DOT + DOT_GAP)));
     lv_obj_set_style_bg_color(dot[i], lv_color_hex(i == w.page ? C_BLUE : C_GREY), 0);
@@ -334,12 +326,12 @@ static void draw(const Snapshot &, const Roster &)
   page_arrow_look(btnDown, w.down);
   place_dots(w);
 
-  hidden(lblEmpty, roster.count > 0);
+  ui_show(lblEmpty, roster.count == 0);
   if (roster.count == 0) lv_label_set_text(lblEmpty, roster.known ? "No printers." : "Asking Bambuddy...");
 
   for (int slot = 0; slot < PRINTER_PAGE; slot++) {
     bool on = slot < w.count;
-    hidden(row[slot], !on);
+    ui_show(row[slot], on);
     rowId[slot] = 0;
     if (!on) continue;
     const PrinterCard &card = roster.printers[w.first + slot];

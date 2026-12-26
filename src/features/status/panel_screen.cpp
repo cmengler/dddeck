@@ -50,12 +50,6 @@ static int actionCount = 0;
 static int shownArchive = 0, shownRun = 0;
 static ViewOptions *panelOptions = nullptr;
 
-static char lastHead[72], lastSub[96], lastEst[32], lastJob[64], lastPct[8], lastLeft[24], lastLayers[24];
-static char lastQName[3][64], lastQTime[3][16];
-static char lastSideTitle[48], lastSideBody[96], lastErrTitle[48], lastErrBody[96], lastErrJob[64], lastErrCount[32];
-static char lastFullTitle[24], lastFullBody[96];
-static int lastPctVal = -1;
-static bool haveLast = false;
 
 static lv_obj_t *make_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color)
 {
@@ -64,13 +58,6 @@ static lv_obj_t *make_label(lv_obj_t *parent, const lv_font_t *font, uint32_t co
   lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
   lv_label_set_text(l, "");
   return l;
-}
-
-static void set_text(lv_obj_t *lbl, char *cache, size_t cacheSize, const char *text)
-{
-  if (haveLast && strcmp(cache, text) == 0) return;
-  snprintf(cache, cacheSize, "%s", text);
-  lv_label_set_text(lbl, text);
 }
 
 static uint32_t head_color(PanelView v)
@@ -406,8 +393,8 @@ static void fill_queue(const Snapshot &s, int maxRows, bool readyOutline)
   auto put = [&](const char *name, int seconds) {
     if (n >= maxRows) return;
     format_duration(dur, sizeof(dur), seconds / 60);
-    set_text(lblQName[n], lastQName[n], sizeof(lastQName[n]), name);
-    set_text(lblQTime[n], lastQTime[n], sizeof(lastQTime[n]), dur);
+    say(lblQName[n], name);
+    say(lblQTime[n], dur);
     lv_obj_set_style_border_width(queueRow[n], (readyOutline && n == 0) ? print_px(2) : 0, 0);
     lv_obj_set_style_border_color(queueRow[n], lv_color_hex(C_PRINT_TEAL), 0);
     ui_show(queueRow[n], true);
@@ -472,15 +459,14 @@ void panel_draw(PanelView v, const Snapshot &s)
     ui_show(verdictRow, false);
     Face f;
     pick_panel_face(v, s, f);
-    set_text(lblFullTitle, lastFullTitle, sizeof(lastFullTitle), f.headline);
-    set_text(lblFullBody, lastFullBody, sizeof(lastFullBody), f.sub);
+    say(lblFullTitle, f.headline);
+    say(lblFullBody, f.sub);
     lv_obj_align(lblFullTitle, LV_ALIGN_TOP_MID, 0, print_px(112));
     lv_image_set_src(imgFull, v == PanelView::CheckSettings ? &icon_sliders : &icon_wifi_off);
     ui_button_set(btnSettings, "Open settings", Kind::Neutral, true);
     ui_button_enable(btnSettings, true);
     ui_outline_button(btnSettings, C_PRINT_PAUSE, C_PRINT_BTN_TEXT, Text::Button);
     ui_place_icon(btnSettings, imgSettings, &icon_hold, C_PRINT_BTN_TEXT);
-    haveLast = true;
     return;
   }
 
@@ -501,25 +487,17 @@ void panel_draw(PanelView v, const Snapshot &s)
     layout_progress(side);
     uint32_t tone = paused ? C_PRINT_PAUSE_TEXT : C_PRINT_BLUE;
     lv_obj_set_style_text_color(lblProgState, lv_color_hex(tone), 0);
-    set_text(lblProgState, lastHead, sizeof(lastHead), paused ? "Paused" : "Printing");
+    say(lblProgState, paused ? "Paused" : "Printing");
     char pctText[8];
     snprintf(pctText, sizeof(pctText), "%d", progress_percent(s));
-    if (!haveLast || strcmp(lastPct, pctText) != 0) {
-      snprintf(lastPct, sizeof(lastPct), "%s", pctText);
-      lv_label_set_text(lblPct, pctText);
-    }
-    int pct = progress_percent(s);
-    if (pct != lastPctVal) {
-      lv_bar_set_value(bar, pct, LV_ANIM_OFF);
-      lastPctVal = pct;
-    }
-    lv_obj_set_style_bg_color(bar, lv_color_hex(paused ? C_PRINT_AMBER : C_PRINT_BLUE), LV_PART_INDICATOR);
-    set_text(lblJob, lastJob, sizeof(lastJob), s.job);
+    say(lblPct, pctText);
+    progress_look(bar, progress_percent(s), paused ? C_PRINT_AMBER : C_PRINT_BLUE);
+    say(lblJob, s.job);
     format_left(buf, sizeof(buf), s);
-    set_text(lblLeft, lastLeft, sizeof(lastLeft), buf);
+    say(lblLeft, buf);
     buf[0] = 0;
     if (s.totalLayers > 0) snprintf(buf, sizeof(buf), "Layer %d/%d", s.layer, s.totalLayers);
-    set_text(lblLayers, lastLayers, sizeof(lastLayers), buf);
+    say(lblLayers, buf);
     ui_show(lblLayers, buf[0] != 0);
     if (side) {
       if (v == PanelView::PausedNoAnswer) {
@@ -528,9 +506,9 @@ void panel_draw(PanelView v, const Snapshot &s)
         lv_obj_set_style_text_color(lblSideTitle, lv_color_hex(C_PRINT_PAUSE_TEXT), 0);
         lv_obj_set_style_text_color(lblSideBody, lv_color_hex(C_PRINT_PAUSE_TEXT), 0);
         lv_obj_set_style_image_recolor(imgSide, lv_color_hex(C_PRINT_PAUSE_TEXT), 0);
-        set_text(lblSideTitle, lastSideTitle, sizeof(lastSideTitle), "No answer");
+        say(lblSideTitle, "No answer");
         format_lost(buf, sizeof(buf), s);
-        set_text(lblSideBody, lastSideBody, sizeof(lastSideBody), buf);
+        say(lblSideBody, buf);
       } else {
         lv_obj_set_style_bg_color(sideBox, lv_color_hex(C_PRINT_ERR_BG), 0);
         lv_obj_set_style_border_color(sideBox, lv_color_hex(C_PRINT_STOP), 0);
@@ -539,8 +517,8 @@ void panel_draw(PanelView v, const Snapshot &s)
         lv_obj_set_style_image_recolor(imgSide, lv_color_hex(C_PRINT_ERR_TITLE), 0);
         char title[48], body[96];
         split_error(s.errors[0], title, sizeof(title), body, sizeof(body));
-        set_text(lblSideTitle, lastSideTitle, sizeof(lastSideTitle), title);
-        set_text(lblSideBody, lastSideBody, sizeof(lastSideBody), body[0] ? body : s.errors[0]);
+        say(lblSideTitle, title);
+        say(lblSideBody, body[0] ? body : s.errors[0]);
       }
     }
   } else if (v == PanelView::Error) {
@@ -550,20 +528,20 @@ void panel_draw(PanelView v, const Snapshot &s)
     if (errorShown >= kept) errorShown = 0;
     char title[48], body[96];
     split_error(s.errorCount ? s.errors[errorShown] : "", title, sizeof(title), body, sizeof(body));
-    set_text(lblErrTitle, lastErrTitle, sizeof(lastErrTitle), title);
-    set_text(lblErrBody, lastErrBody, sizeof(lastErrBody), body);
-    set_text(lblErrJob, lastErrJob, sizeof(lastErrJob), s.job);
+    say(lblErrTitle, title);
+    say(lblErrBody, body);
+    say(lblErrJob, s.job);
     if (s.errorCount > 1) snprintf(buf, sizeof(buf), "%d of %d · tap for next", errorShown + 1, s.errorCount);
     else buf[0] = 0;
-    set_text(lblErrCount, lastErrCount, sizeof(lastErrCount), buf);
+    say(lblErrCount, buf);
     if (s.errorCount > 1) lv_obj_add_flag(errBox, LV_OBJ_FLAG_CLICKABLE);
     else lv_obj_remove_flag(errBox, LV_OBJ_FLAG_CLICKABLE);
   } else if (v == PanelView::PrinterOffline) {
     layout_message(VIEW_H, 0);
     ui_show(lblHead, false);
     ui_show(offRow, true);
-    set_text(lblOffHead, lastHead, sizeof(lastHead), f.headline);
-    set_text(lblOffSub, lastSub, sizeof(lastSub), f.sub);
+    say(lblOffHead, f.headline);
+    say(lblOffSub, f.sub);
   } else {
     int cardH = VIEW_H, y = 0;
     if (v == PanelView::Heating || v == PanelView::Starting) cardH = CARD_H;
@@ -573,14 +551,14 @@ void panel_draw(PanelView v, const Snapshot &s)
     }
     layout_message(cardH, y);
     lv_obj_set_style_text_color(lblHead, lv_color_hex(head_color(v)), 0);
-    set_text(lblHead, lastHead, sizeof(lastHead), f.headline);
+    say(lblHead, f.headline);
     ui_show(lblSub, f.sub[0] != 0);
-    if (f.sub[0]) set_text(lblSub, lastSub, sizeof(lastSub), f.sub);
+    if (f.sub[0]) say(lblSub, f.sub);
     bool est = v == PanelView::Heating || v == PanelView::Starting;
     ui_show(lblEst, est);
     if (est) {
       format_estimated(buf, sizeof(buf), s);
-      set_text(lblEst, lastEst, sizeof(lastEst), buf);
+      say(lblEst, buf);
     }
     int rows = 0;
     if (v == PanelView::PlateFinished || v == PanelView::Ready || v == PanelView::QueueHeld) rows = 2;
@@ -613,6 +591,4 @@ void panel_draw(PanelView v, const Snapshot &s)
     lv_obj_set_flex_align(btnRow, single ? LV_FLEX_ALIGN_END : LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
   }
-
-  haveLast = true;
 }

@@ -4,26 +4,25 @@
 #include "icons.h"
 #include "ui.h"
 #include "ui/480x272/ui_assign.h"
-#include "ui/480x272/ui_internal.h"
+#include "ui/480x272/ui_parts.h"
 #include "ui/logic/ui_queue.h"
 
 #include <cstdio>
 #include <cstring>
 
-static const int PAD = 8;
 static const int GAP = 8;
-static const int CARD_TOP = 54;
-static const int CARD_H = 210;
-static const int CIRCLE = 60;
-static const int CARDS = 3; // side by side, sharing the width
-enum { PRINTERS, ASSIGN, QUEUE };
+static const int CARD_W = (INNER_W - GAP) / 2, CARD_H = (BODY_H - GAP) / 2; // two rows of two
+static const int CIRCLE = 56;
+enum { PRINTERS, ASSIGN, QUEUE, RESET, CARDS };
 static const uint32_t C_PRINT_TILE = 0x0F1D33;
 static const uint32_t C_ASSIGN_TILE = 0x0E2523, C_ASSIGN_RING = 0x1F5C58;
 static const uint32_t C_PRINT_RING = 0x2F8CFF;
 static const uint32_t C_QUEUE_TILE = 0x251D0A, C_QUEUE_RING = 0x5A4A1A;
+static const uint32_t C_RESET_TILE = 0x1A2230, C_RESET_RING = 0x3A4658; // the ring's is the hold's fill too
 
 static lv_obj_t *box, *lblTitle, *lblFleet, *dot, *lblLink;
-static lv_obj_t *card[CARDS], *circle[CARDS], *lblName[CARDS], *lblHint[CARDS];
+static lv_obj_t *lblHint[CARDS], *hintIcon;
+static UiButton btnReset;
 static bool showing = false;
 static char lastFleet[40] = "";
 static char lastWaiting[24] = "";
@@ -57,13 +56,76 @@ static void card_fire(lv_event_t *e)
   ui_redraw_soon();
 }
 
-static void paint_card(lv_obj_t *o)
+// It restarts the panel into its settings, and erases nothing.
+static void reset_fire(UiButton &b)
 {
-  lv_obj_set_style_bg_color(o, lv_color_hex(C_PRINT_CARD), 0);
-  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(o, print_px(16), 0);
-  lv_obj_set_style_border_width(o, print_px(2), 0);
-  lv_obj_set_style_border_color(o, lv_color_hex(C_PRINT_LINE), 0);
+  ui_show(b.fill, false);
+  ui_open_settings();
+}
+
+// The hint is too dim to read over what the hold has filled. Added after the button's own handler.
+static void reset_ink(lv_event_t *e)
+{
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code != LV_EVENT_PRESSING && code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST) return;
+  const lv_color_t ink = lv_color_hex(lv_obj_has_flag(btnReset.fill, LV_OBJ_FLAG_HIDDEN) ? C_PRINT_DIM : C_TEXT);
+  lv_obj_set_style_text_color(lblHint[RESET], ink, 0);
+  lv_obj_set_style_image_recolor(hintIcon, ink, 0);
+}
+
+// The whole card is the button. Its words are the card's own, so the button's label stays away.
+static lv_obj_t *build_reset(int x, int y)
+{
+  btnReset = UiButton();
+  ui_button_create(btnReset, box, reset_fire);
+  lv_obj_set_pos(btnReset.btn, print_px(x), print_px(y));
+  lv_obj_set_size(btnReset.btn, print_px(CARD_W), print_px(CARD_H));
+  ui_button_set(btnReset, "", Kind::Quiet, true);
+  lv_obj_add_flag(btnReset.label, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_style_radius(btnReset.fill, print_px(14), 0);
+  lv_obj_set_style_bg_color(btnReset.fill, lv_color_hex(C_RESET_RING), 0);
+  lv_obj_add_event_cb(btnReset.btn, reset_ink, LV_EVENT_ALL, nullptr);
+  return btnReset.btn;
+}
+
+static void build_card(int i)
+{
+  static const struct {
+    const char *name, *hint;
+    const lv_image_dsc_t *icon;
+    uint32_t tile, ring, ink;
+  } looks[CARDS] = {{"Printers", "Status, controls", &icon_print, C_PRINT_TILE, C_PRINT_RING, C_PRINT_RING},
+                    {"Assign", "Spool to slot", &icon_nfc, C_ASSIGN_TILE, C_ASSIGN_RING, C_PRINT_TEAL},
+                    {"Queue", "", &icon_queue, C_QUEUE_TILE, C_QUEUE_RING, C_PRINT_PAUSE_TEXT},
+                    {"Reset Device", "Hold for settings", &icon_restart, C_RESET_TILE, C_RESET_RING, C_PRINT_QUIET_TEXT}};
+  const auto &look = looks[i];
+  const int x = PAD + i % 2 * (CARD_W + GAP), y = TOP + i / 2 * (CARD_H + GAP);
+  lv_obj_t *o = i == RESET ? build_reset(x, y) : part(box, x, y, CARD_W, CARD_H);
+  paint(o, C_PRINT_CARD, C_PRINT_LINE, 16);
+  if (i == RESET) { // the padding is inside, so the hold fills the card from its edge
+    o = ui_plain(o);
+    lv_obj_set_size(o, lv_pct(100), lv_pct(100));
+  } else {
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(o, card_fire, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+  }
+  lv_obj_set_style_pad_hor(o, print_px(12), 0);
+  in_a_row(o, 12);
+
+  lv_obj_t *circle = part(o, 0, 0, CIRCLE, CIRCLE);
+  paint(circle, look.tile, look.ring, CIRCLE / 2);
+  lv_obj_center(ui_icon(circle, look.icon, look.ink));
+
+  lv_obj_t *names = column(o, 2);
+  text(names, 700, 18, C_TEXT, look.name, true);
+  lv_obj_t *hint = names;
+  if (i == RESET) {
+    hint = ui_plain(names);
+    lv_obj_set_size(hint, lv_pct(100), LV_SIZE_CONTENT);
+    in_a_row(hint, 4);
+    hintIcon = ui_icon(hint, &icon_hold_sm, C_PRINT_DIM);
+  }
+  lblHint[i] = text(hint, 400, 12, C_PRINT_DIM, look.hint, i != RESET);
 }
 
 static void build()
@@ -96,46 +158,7 @@ static void build()
   lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(dot, lv_color_hex(C_PRINT_OK), 0);
 
-  const int inner = 480 - 2 * PAD;
-  const int cardW = (inner - (CARDS - 1) * GAP) / CARDS;
-  const char *names[CARDS] = {"Printers", "Assign", "Queue"};
-  const char *hints[CARDS] = {"Status, controls", "Spool to slot", ""};
-  const uint32_t tile[CARDS] = {C_PRINT_TILE, C_ASSIGN_TILE, C_QUEUE_TILE};
-  const uint32_t ring[CARDS] = {C_PRINT_RING, C_ASSIGN_RING, C_QUEUE_RING};
-  const uint32_t ink[CARDS] = {C_PRINT_RING, C_PRINT_TEAL, C_PRINT_PAUSE_TEXT};
-  const lv_image_dsc_t *icon[CARDS] = {&icon_print, &icon_nfc, &icon_queue};
-
-  for (int i = 0; i < CARDS; i++) {
-    card[i] = ui_plain(box);
-    lv_obj_set_pos(card[i], print_px(PAD + i * (cardW + GAP)), print_px(CARD_TOP));
-    lv_obj_set_size(card[i], print_px(cardW), print_px(CARD_H));
-    paint_card(card[i]);
-    lv_obj_add_flag(card[i], LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(card[i], card_fire, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-
-    circle[i] = ui_plain(card[i]);
-    lv_obj_set_size(circle[i], print_px(CIRCLE), print_px(CIRCLE));
-    lv_obj_align(circle[i], LV_ALIGN_TOP_MID, 0, print_px(46));
-    lv_obj_set_style_radius(circle[i], print_px(CIRCLE / 2), 0);
-    lv_obj_set_style_bg_color(circle[i], lv_color_hex(tile[i]), 0);
-    lv_obj_set_style_bg_opa(circle[i], LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(circle[i], print_px(2), 0);
-    lv_obj_set_style_border_color(circle[i], lv_color_hex(ring[i]), 0);
-
-    lv_obj_center(ui_icon(circle[i], icon[i], ink[i]));
-
-    lblName[i] = lv_label_create(card[i]);
-    lv_obj_set_style_text_font(lblName[i], sora_font(700, 22), 0);
-    lv_obj_set_style_text_color(lblName[i], lv_color_hex(C_TEXT), 0);
-    lv_label_set_text(lblName[i], names[i]);
-    lv_obj_align(lblName[i], LV_ALIGN_TOP_MID, 0, print_px(120));
-
-    lblHint[i] = lv_label_create(card[i]);
-    lv_obj_set_style_text_font(lblHint[i], sora_font(400, 12), 0);
-    lv_obj_set_style_text_color(lblHint[i], lv_color_hex(C_PRINT_DIM), 0);
-    lv_label_set_text(lblHint[i], hints[i]);
-    lv_obj_align(lblHint[i], LV_ALIGN_TOP_MID, 0, print_px(150));
-  }
+  for (int i = 0; i < CARDS; i++) build_card(i);
 }
 
 void home_open()

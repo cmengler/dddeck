@@ -7,7 +7,7 @@
 static void set(char *dst, size_t size, const char *src) { snprintf(dst, size, "%s", src); }
 #define SET(field, text) set(field, sizeof(field), text)
 
-static void add_task(Snapshot &s, const char *name, int level, TaskUnit unit, float left)
+static void add_task(Snapshot &s, const char *name, int level, TaskUnit unit, float left, float interval)
 {
   Task &t = s.tasks[s.taskCount];
   t.id = 100 + s.taskCount;
@@ -15,6 +15,9 @@ static void add_task(Snapshot &s, const char *name, int level, TaskUnit unit, fl
   t.level = level;
   t.unit = unit;
   t.left = left;
+  t.interval = interval;
+  t.since = interval - left;
+  t.performed = true;
   s.taskCount++;
   if (level == 2) s.tasksDue++;
   if (level == 1) s.tasksWarn++;
@@ -47,13 +50,13 @@ static Snapshot base()
   s.settingsKnown = s.queueKnown = s.lastPrintKnown = true;
   s.requirePlateClear = true;
   s.tasksKnown = true;
-  add_task(s, "Clean Build Plate", 2, TaskUnit::Hours, -3.2f);
-  add_task(s, "Lubricate Linear Rails", 1, TaskUnit::Hours, 8.4f);
-  add_task(s, "Replace Carbon Filter", 0, TaskUnit::Days, 21);
-  add_task(s, "Clean Carbon Rods", 0, TaskUnit::Hours, 42.9f);
-  add_task(s, "Clean Nozzle/Hotend", 0, TaskUnit::Hours, 42.9f);
-  add_task(s, "Check Belt Tension", 0, TaskUnit::Hours, 142.9f);
-  add_task(s, "Check PTFE Tube", 0, TaskUnit::Hours, 442.9f);
+  add_task(s, "Clean Build Plate", 2, TaskUnit::Hours, -3.2f, 50);
+  add_task(s, "Lubricate Linear Rails", 1, TaskUnit::Hours, 8.4f, 100);
+  add_task(s, "Replace Carbon Filter", 0, TaskUnit::Days, 21, 90);
+  add_task(s, "Clean Carbon Rods", 0, TaskUnit::Hours, 42.9f, 100);
+  add_task(s, "Clean Nozzle/Hotend", 0, TaskUnit::Hours, 42.9f, 100);
+  add_task(s, "Check Belt Tension", 0, TaskUnit::Hours, 142.9f, 200);
+  add_task(s, "Check PTFE Tube", 0, TaskUnit::Hours, 442.9f, 500);
   s.printerId = 1;
   s.reachable = s.everReachable = true;
   s.httpCode = 200;
@@ -234,6 +237,7 @@ static Snapshot idle()
   Snapshot s = base();
   s.tasks[0].level = s.tasks[1].level = 0;
   s.tasks[0].left = 17;
+  s.tasks[0].since = 33;
   s.tasksDue = s.tasksWarn = 0;
   std::stable_sort(s.tasks, s.tasks + s.taskCount, more_urgent);
   return s;
@@ -482,7 +486,7 @@ static Snapshot tasks_unknown()
 static Snapshot tasks_one()
 {
   Snapshot s = tasks_none();
-  add_task(s, "Clean Build Plate", 1, TaskUnit::Hours, 0.4f);
+  add_task(s, "Clean Build Plate", 1, TaskUnit::Hours, 0.4f, 50);
   return s;
 }
 
@@ -490,21 +494,36 @@ static Snapshot tasks_one()
 static Snapshot tasks_full()
 {
   Snapshot s = tasks_none();
-  add_task(s, "Replace HEPA and carbon filter", 2, TaskUnit::Days, -412);
-  add_task(s, "Lubricate the Z lead screws", 2, TaskUnit::Hours, -0.4f);
-  add_task(s, "Clean Build Plate", 2, TaskUnit::Prints, -3);
-  add_task(s, "Check Belt Tension", 1, TaskUnit::Days, 1);
-  add_task(s, "Lubricate the linear rails and check the belts", 1, TaskUnit::Hours, 1.2f);
-  add_task(s, "Clean Carbon Rods", 1, TaskUnit::Prints, 1);
-  add_task(s, "Clean Nozzle/Hotend", 0, TaskUnit::Grams, 850);
-  add_task(s, "Check PTFE Tube", 0, TaskUnit::Grams, 1500);
-  add_task(s, "Replace Carbon Filter", 0, TaskUnit::Days, 365);
-  add_task(s, "Dry the AMS desiccant", 0, TaskUnit::Days, 2);
-  add_task(s, "Custom task without a time", 1, TaskUnit::Hours, 0);
-  s.tasks[10].timed = false;
-  add_task(s, "Another without a time", 0, TaskUnit::Hours, 0);
-  s.tasks[11].timed = false;
+  add_task(s, "Replace HEPA and carbon filter", 2, TaskUnit::Days, -412, 90);
+  add_task(s, "Lubricate the Z lead screws", 2, TaskUnit::Hours, -0.4f, 100);
+  add_task(s, "Clean Build Plate", 2, TaskUnit::Prints, -3, 20);
+  add_task(s, "Check Belt Tension", 1, TaskUnit::Days, 1, 30);
+  add_task(s, "Lubricate the linear rails and check the belts", 1, TaskUnit::Hours, 1.2f, 50);
+  add_task(s, "Clean Carbon Rods", 1, TaskUnit::Prints, 1, 40);
+  add_task(s, "Clean Nozzle/Hotend", 0, TaskUnit::Grams, 850, 1500);
+  add_task(s, "Check PTFE Tube", 0, TaskUnit::Grams, 1500, 5000);
+  add_task(s, "Replace Carbon Filter", 0, TaskUnit::Days, 365, 365);
+  add_task(s, "Dry the AMS desiccant", 0, TaskUnit::Days, 2, 60);
+  add_task(s, "Custom task without a time", 1, TaskUnit::Hours, 0, 0);
+  s.tasks[10].timed = s.tasks[10].performed = false;
+  add_task(s, "Another without a time", 0, TaskUnit::Hours, 0, 0);
+  s.tasks[11].timed = s.tasks[11].performed = false;
   std::stable_sort(s.tasks, s.tasks + s.taskCount, more_urgent); // as they come from Bambuddy
+  return s;
+}
+
+// One task alone, for its own screen: what the lists above leave out.
+static Snapshot task_states()
+{
+  Snapshot s = tasks_none();
+  add_task(s, "Dry the filament path", 2, TaskUnit::Grams, -12340, 20000); // the longest wording
+  add_task(s, "Never done", 2, TaskUnit::Hours, -7, 50);
+  s.tasks[1].performed = false;
+  add_task(s, "No interval", 0, TaskUnit::Days, 0, 0);
+  s.tasks[2].timed = false;
+  s.tasks[2].since = 12;
+  add_task(s, "Unknown unit", 1, TaskUnit::Hours, 0, 5);
+  s.tasks[3].timed = s.tasks[3].unitKnown = false;
   return s;
 }
 
@@ -549,6 +568,7 @@ const Scenario scenarios[] = {
     {"tasks-unknown", tasks_unknown},
     {"tasks-one", tasks_one},
     {"tasks-full", tasks_full},
+    {"task-states", task_states},
     {"toast", toast}, // last: its toast would cover the header of whatever came after
 };
 const int scenarioCount = sizeof(scenarios) / sizeof(scenarios[0]);

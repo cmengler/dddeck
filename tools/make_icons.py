@@ -7,7 +7,7 @@ Handles the path commands these icons use (M L H V C S A Z, either case); not a 
 
 Most icons are Google's Material Icons, Apache License 2.0 (see tools/icons/LICENSE.txt).
 print.svg and nfc.svg are the outline icons from the 480 home mockup. queue, trash, edit, the arrows, users,
-clock, calendar, rotate_ccw, close and check are Lucide icons, ISC License (see tools/icons/LUCIDE-LICENSE.txt).
+clock, calendar, rotate_ccw, chevron_right, close and check are Lucide icons, ISC License (see tools/icons/LUCIDE-LICENSE.txt).
 
 Run from anywhere:  python3 tools/make_icons.py
 """
@@ -23,10 +23,12 @@ ROOT = Path(__file__).resolve().parent.parent
 # Native 480x272 mockup pixels. One size only: this UI is not stretched.
 ICONS = {
     "icon_warn": ("warning.svg", 32),
+    "icon_warn_md": ("warning.svg", 24),
     "icon_power": ("power.svg", 28),
     "icon_wifi_off": ("wifi_off.svg", 28),
     "icon_sliders": ("sliders.svg", 28),
     "icon_hold": ("hold.svg", 18),
+    "icon_hold_sm": ("hold.svg", 14),
     "icon_play": ("play.svg", 16),
     "icon_pause": ("pause.svg", 16),
     "icon_thumb_up_sm": ("thumb_up.svg", 24),
@@ -41,15 +43,19 @@ ICONS = {
     "icon_down": ("arrow_down.svg", 20),
     "icon_users": ("users.svg", 28),
     "icon_clock": ("clock.svg", 30),
+    "icon_clock_md": ("clock.svg", 24),
     "icon_clock_sm": ("clock.svg", 16),
     "icon_calendar": ("calendar.svg", 30),
     "icon_reread": ("rotate_ccw.svg", 20),
+    "icon_restart": ("rotate_ccw.svg", 32),
     "icon_close": ("close.svg", 20),
     "icon_check": ("check.svg", 28),
     "icon_check_sm": ("check.svg", 16),
     "icon_right": ("arrow_right.svg", 16),
+    "icon_chevron": ("chevron_right.svg", 20),
     "icon_warn_sm": ("warning.svg", 16),
     "icon_wrench": ("build.svg", 18),
+    "icon_wrench_md": ("build.svg", 24),
     "icon_spool": ("spool.svg", 22),
     "icon_keypad": ("keypad.svg", 22),
     "icon_backspace": ("backspace.svg", 24),
@@ -312,7 +318,7 @@ def main():
         "// tune, pan_tool, play_arrow, pause), Apache License 2.0, see tools/icons/LICENSE.txt.\n"
         "// Modified: the SVG paths are rasterised into 8-bit alpha masks.\n"
         "// spool: drawn for this project. print and nfc: outline icons from the 480 home mockup.\n"
-        "// queue, trash, edit, arrows, users, clock, calendar, rotate_ccw, close, check: Lucide, ISC License, see tools/icons/LUCIDE-LICENSE.txt.\n"
+        "// queue, trash, edit, arrows, users, clock, calendar, rotate_ccw, chevron_right, close, check: Lucide, ISC License, see tools/icons/LUCIDE-LICENSE.txt.\n"
         '#include "icons.h"\n'
     ]
     for name, (file, size) in ICONS.items():

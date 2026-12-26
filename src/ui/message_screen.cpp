@@ -1,7 +1,11 @@
 #include "ui/message_screen.h"
 #include "ui/button.h"
+#include "ui/components/button.h"
+#include "ui/components/header.h"
+#include "ui/fonts.h"
 #include "ui/metrics.h"
 #include "ui/notice.h"
+#include "ui/parts.h"
 #include "ui/session.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
@@ -10,7 +14,8 @@
 #include <cstring>
 #include <initializer_list>
 
-static const int HEADER = 40, BUTTON = 56; // units
+static const int HEADER = 40; // units
+static const int BUTTONS_Y = 272 - PAD - BUTTON_H;
 
 static lv_obj_t *msgBox, *calBox;
 static lv_obj_t *lblMsgTitle, *msgMid, *spinner, *lblMsgBody, *codeBox, *qrFrame, *qr, *lblCode[5], *msgBtnRow;
@@ -25,14 +30,23 @@ static void (*cover)() = nothing;
 #define CROSS_THICK (px(3) | 1)
 
 // A row of buttons side by side, sharing the width.
-static lv_obj_t *button_row(lv_obj_t *parent, int x, int y, int w, int h)
+static lv_obj_t *button_row(lv_obj_t *parent, int y)
 {
-  lv_obj_t *row = ui_plain(parent);
-  lv_obj_set_pos(row, px(x), px(y));
-  lv_obj_set_size(row, px(w), px(h));
+  lv_obj_t *row = part(parent, PAD, y, INNER_W, BUTTON_H);
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(row, px(8), 0);
+  lv_obj_set_style_pad_column(row, print_px(8), 0);
   return row;
+}
+
+// The largest style the words fit in, from `from` down.
+static const lv_font_t *fit(const char *words, int width, int lines, Text from)
+{
+  for (Text style : {Text::Statement, Text::Headline, Text::Title}) {
+    if (style < from) continue; // they are in order of size
+    int widest;
+    if (ui_text_lines(words, font_of(style), width, &widest) <= lines && widest <= width) return font_of(style);
+  }
+  return font_of(Text::Body);
 }
 
 static void message_fire(UiButton &b) { msgPressed = b.tag; }
@@ -44,9 +58,10 @@ static void build_message()
 {
   if (msgBox) return;
   const int W = ui.uw, H = ui.uh;
-  msgBox = ui_box(lv_screen_active());
+  msgBox = make_screen();
   for (UiButton &b : btnMsg) b = UiButton();
-  lblMsgTitle = ui_label(msgBox, ui.medium, C_TEXT, 10, 9, W - 20);
+  lblMsgTitle = text(msgBox, Text::Title, C_TEXT, "");
+  lv_obj_set_pos(lblMsgTitle, print_px(PAD + 4), print_px(PAD + 8));
 
   // A plain message: its words in the middle, under a spinner when the panel is waiting.
   msgMid = ui_plain(msgBox);
@@ -61,8 +76,8 @@ static void build_message()
   lv_obj_set_size(spinner, px(34), px(34));
   lv_obj_set_style_arc_width(spinner, px(4), LV_PART_MAIN);
   lv_obj_set_style_arc_width(spinner, px(4), LV_PART_INDICATOR);
-  lv_obj_set_style_arc_color(spinner, lv_color_hex(C_CHIP), LV_PART_MAIN);
-  lv_obj_set_style_arc_color(spinner, lv_color_hex(C_BAR), LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(spinner, lv_color_hex(C_PRINT_TRACK), LV_PART_MAIN);
+  lv_obj_set_style_arc_color(spinner, lv_color_hex(C_PRINT_BLUE), LV_PART_INDICATOR);
   lv_obj_remove_flag(spinner, LV_OBJ_FLAG_CLICKABLE);
 #else
   spinner = ui_plain(msgMid);
@@ -91,9 +106,9 @@ static void build_message()
   lv_obj_center(qr);
 #endif
   const int y[5] = {0, 16, 44, 60, 94};
-  for (int i = 0; i < 5; i++) lblCode[i] = ui_label(codeBox, ui.small, i == 1 || i == 3 ? C_TEXT : C_DIM, COL, y[i], W - 20 - COL);
+  for (int i = 0; i < 5; i++) lblCode[i] = ui_label(codeBox, font_of(Text::Body), i == 1 || i == 3 ? C_TEXT : C_PRINT_DIM, COL, y[i], W - 20 - COL);
 
-  msgBtnRow = button_row(msgBox, 8, H - BUTTON - 6, W - 16, BUTTON);
+  msgBtnRow = button_row(msgBox, BUTTONS_Y);
   for (int i = 0; i < 2; i++) {
     ui_button_create(btnMsg[i], msgBtnRow, message_fire, i + 1);
     lv_obj_set_height(btnMsg[i].btn, lv_pct(100));
@@ -116,13 +131,13 @@ static void build_calibration()
   const int W = ui.uw;
   const int wide = W - 20;       // the full width, inside a margin of 10
   const int mid = 0;
-  calBox = ui_box(lv_screen_active());
-  lv_obj_t *calTitle = ui_label(calBox, ui.medium, C_TEXT, 10, mid + 84, wide);
+  calBox = make_screen();
+  lv_obj_t *calTitle = ui_label(calBox, font_of(Text::Headline), C_TEXT, 10, mid + 84, wide);
   lv_obj_set_style_text_align(calTitle, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_text(calTitle, "Touch calibration");
   lblCal = lv_label_create(calBox);
-  lv_obj_set_style_text_font(lblCal, ui.small, 0);
-  lv_obj_set_style_text_color(lblCal, lv_color_hex(C_DIM), 0);
+  lv_obj_set_style_text_font(lblCal, font_of(Text::Body), 0);
+  lv_obj_set_style_text_color(lblCal, lv_color_hex(C_PRINT_DIM), 0);
   lv_obj_set_pos(lblCal, px(10), px(mid + 114));
   lv_obj_set_width(lblCal, px(wide));
   lv_label_set_long_mode(lblCal, LV_LABEL_LONG_WRAP);
@@ -159,7 +174,7 @@ static void show_message_screen(const char *title, bool code)
 // The middle of a plain message: as tall as the room above the buttons, when there are any.
 static void size_message(bool buttons)
 {
-  lv_obj_set_height(msgMid, px(ui.uh - HEADER - (buttons ? BUTTON + 12 : 10)));
+  lv_obj_set_height(msgMid, print_px(buttons ? BUTTONS_Y - 8 : 272 - PAD) - px(HEADER));
 }
 
 void ui_message(const char *title, const char *body, bool waiting)
@@ -167,7 +182,7 @@ void ui_message(const char *title, const char *body, bool waiting)
   show_message_screen(title, false);
   ui_show(spinner, waiting);
   // A short message is worth reading from a step away; a long one has to fit.
-  lv_obj_set_style_text_font(lblMsgBody, ui_fit_font(body, px(ui.uw - 20), 3, ui.medium), 0);
+  lv_obj_set_style_text_font(lblMsgBody, fit(body, px(ui.uw - 20), 3, Text::Headline), 0);
   lv_label_set_text(lblMsgBody, body);
   size_message(false);
   lv_refr_now(nullptr);
@@ -184,7 +199,7 @@ void ui_code(const CodeScreen &c)
   for (int i = 0; i < 5; i++) {
     // The two values are what gets typed: as large as fits beside the code.
     if (i == 1 || i == 3) {
-      const lv_font_t *f = ui_fit_font(text[i], lv_obj_get_width(lblCode[i]), 1, i == 3 ? ui.large : ui.medium);
+      const lv_font_t *f = fit(text[i], lv_obj_get_width(lblCode[i]), 1, i == 3 ? Text::Statement : Text::Headline);
       lv_obj_set_style_text_font(lblCode[i], f, 0);
       lv_obj_set_height(lblCode[i], lv_font_get_line_height(f));
     }
@@ -201,7 +216,10 @@ void ui_message_buttons(const char *a, const char *b)
   for (int i = 0; i < 2; i++) ui_show(btnMsg[i].btn, text[i] != nullptr);
   lv_obj_update_layout(msgBtnRow);
   for (int i = 0; i < 2; i++)
-    if (text[i]) ui_button_set(btnMsg[i], text[i], Kind::Quiet, false);
+    if (text[i]) {
+      ui_button_set(btnMsg[i], text[i], Kind::Quiet, false);
+      ui_outline_button(btnMsg[i], C_PRINT_QUIET, C_PRINT_QUIET_TEXT, Text::Button);
+    }
   size_message(a || b);
   msgPressed = 0;
   lv_refr_now(nullptr);

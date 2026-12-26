@@ -38,7 +38,7 @@ static const uint32_t C_NEXT_OFF = 0x17233A; // a filled button that can't be pr
 static const uint32_t C_ROW_ON = 0x1B324E;   // C_ROW with the blue accent laid over it
 static const uint32_t C_BRIGHT = 0xF2F5F9, C_WHITE = 0xFFFFFF;
 
-// ---- text, by role. ui/fonts.h gives the font of each.
+// ---- text, by role, the headings in order of size. ui/fonts.h gives the font of each.
 enum class Text : uint8_t {
   Number,      // one that is typed in, on its own
   Statement,   // the headline of a screen that says one thing

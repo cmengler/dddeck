@@ -7,7 +7,7 @@
 #include "features/setup/messages.h"
 #include "platform/settings.h"
 #include "platform/touch_cal.h"
-#include "app/ui_app.h"
+#include "ui/message_screen.h"
 
 static const int INSET = SCREEN_H / 12; // crosses sit this far in from each corner
 static const uint32_t GIVE_UP_MS = 60000; // per cross, when nobody touches the screen

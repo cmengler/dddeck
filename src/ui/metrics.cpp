@@ -1,7 +1,6 @@
-// 480x272 layout. Shared behaviour stays in ui/core and ui/logic.
 // Sizes for this screen: the unit grid still used by filament, maintenance, printers,
 // messages and calibration, and the Montserrat sizes those screens pick.
-#include "ui/ui_internal.h"
+#include "ui/metrics.h"
 
 UiMetrics ui;
 

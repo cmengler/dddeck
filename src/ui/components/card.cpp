@@ -1,0 +1,26 @@
+#include "ui/components/card.h"
+
+lv_obj_t *card(lv_obj_t *parent, int x, int y, int w, int h, bool picked)
+{
+  lv_obj_t *o = part(parent, x, y, w, h);
+  paint(o, picked ? C_PICKED : C_PRINT_CARD, picked ? C_PRINT_TEAL : C_PRINT_LINE, CARD_R);
+  return o;
+}
+
+lv_obj_t *list_row(lv_obj_t *parent, int x, int y, int w, int h, int pad, int gap, bool picked)
+{
+  lv_obj_t *o = card(parent, x, y, w, h, picked);
+  lv_obj_set_style_radius(o, print_px(ROW_R), 0);
+  lv_obj_set_style_pad_hor(o, print_px(pad), 0);
+  in_a_row(o, gap);
+  return o;
+}
+
+void list_note(lv_obj_t *parent, int w, const char *line)
+{
+  lv_obj_t *o = part(parent, 0, 0, w, BODY_H);
+  paint(o, C_PRINT_BG, C_PRINT_TRACK, CARD_R);
+  lv_obj_t *l = middle(words(o, Text::Hint, C_PRINT_DIM));
+  lv_label_set_text(l, line);
+  lv_obj_center(l);
+}

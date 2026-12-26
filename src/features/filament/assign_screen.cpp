@@ -6,7 +6,7 @@
 #include "ui/fonts.h"
 #include "ui/icons.h"
 #include "platform/nfc.h"
-#include "app/ui_app.h"
+#include "ui/panel.h"
 #include "features/home/home_screen.h"
 #include "ui/ui_internal.h"
 #include "ui/parts.h"
@@ -16,6 +16,11 @@
 #include "bambuddy/text.h"
 #include "ui/button_kind.h"
 #include "ui/format.h"
+#include "ui/components/button.h"
+#include "ui/components/card.h"
+#include "ui/components/header.h"
+#include "ui/components/icon_button.h"
+#include "ui/components/pager.h"
 
 #include <cstdio>
 #include <cstring>
@@ -24,8 +29,6 @@ static const int GAP = 6, CARDS = 84, SLOTS = 66, BTN_H = 48, REMOVE_W = 150;
 static const int CARDS_Y = TOP;
 static const int SLOTS_Y = CARDS_Y + CARDS + GAP;
 static const int BTN_Y = SLOTS_Y + SLOTS + GAP;
-static const uint32_t C_DASH = 0x2A3441, C_PLACE = 0x243040, C_PLACE_TEXT = 0x6B7A8D;
-static const uint32_t C_DONE_BG = 0x102418, C_DONE_LINE = 0x2A6F3E, C_DONE_TEXT = 0x8FE0A8;
 enum { PRINTER, SPOOL };
 
 static lv_obj_t *box, *lblTitle, *lblHint, *lblPage;
@@ -190,15 +193,13 @@ static void remove_fire(UiButton &)
 static void build()
 {
   if (box) return;
-  box = ui_box(lv_screen_active());
-  lv_obj_set_style_bg_color(box, lv_color_hex(C_PRINT_BG), 0);
-  make_symbol(btnBack, box, LV_SYMBOL_LEFT, back_fire, 0, PAD, PAD, 44, HEAD_H);
-
-  lv_obj_t *names = part(box, 60, PAD + 2, 260, HEAD_H - 2);
-  lv_obj_set_flex_flow(names, LV_FLEX_FLOW_COLUMN);
-  lblTitle = text(names, 700, 17, C_TEXT, "Assign spool", true);
-  lblHint = text(names, 400, 11, C_PRINT_DIM, "", true);
-  lblPage = text(box, 600, 11, C_PRINT_DIM, "");
+  box = make_screen();
+  HeaderProps head = header_props("Assign spool", back_fire);
+  head.right = INNER_W - 52 - 260;
+  const Header h = make_header(box, btnBack, head);
+  lblTitle = h.title;
+  lblHint = h.sub;
+  lblPage = text(box, Text::LabelTiny, C_PRINT_DIM, "");
 
   const int cardW = (INNER_W - 8) / 2;
   for (int i = 0; i < 2; i++) {
@@ -207,18 +208,18 @@ static void build()
     emptyNfc[i] = ui_icon(c, &icon_nfc, C_PRINT_TEAL);
     lv_obj_align(emptyNfc[i], LV_ALIGN_TOP_MID, 0, print_px(5));
     start_pulse(emptyNfc[i]);
-    lblScan[i] = text(c, 700, 14, C_TEXT, i == PRINTER ? "Printer" : "Spool");
-    lblTap[i] = text(c, 400, 11, C_PRINT_DIM, "");
+    lblScan[i] = text(c, Text::RowTitle, C_TEXT, i == PRINTER ? "Printer" : "Spool");
+    lblTap[i] = text(c, Text::Caption, C_PRINT_DIM, "");
 
     fillBox[i] = part(c, 0, 0, cardW - 4, CARDS - 4);
     lv_obj_set_style_pad_hor(fillBox[i], print_px(10), 0);
     in_a_row(fillBox[i], 10);
     fillMark[i] = part(fillBox[i], 0, 0, 40, 40);
     lv_obj_t *lines = column(fillBox[i], 1);
-    lblKicker[i] = text(lines, 600, 10, C_PRINT_TEAL, "", true);
-    lblName[i] = text(lines, 700, 17, C_TEXT, "", true);
-    lblSub[i] = text(lines, 400, 11, C_PRINT_DIM, "", true);
-    caret[i] = ui_label(fillBox[i], &lv_font_montserrat_14, C_PRINT_DIM, 0, 0, 0);
+    lblKicker[i] = text(lines, Text::Caps, C_PRINT_TEAL, "", true);
+    lblName[i] = text(lines, Text::Title, C_TEXT, "", true);
+    lblSub[i] = text(lines, Text::Caption, C_PRINT_DIM, "", true);
+    caret[i] = ui_label(fillBox[i], symbol_font(), C_PRINT_DIM, 0, 0, 0);
     lv_obj_set_width(caret[i], LV_SIZE_CONTENT);
     lv_label_set_text(caret[i], LV_SYMBOL_DOWN);
   }
@@ -229,8 +230,8 @@ static void build()
   lv_obj_center(spoolHole);
 
   slotArea = part(box, PAD, SLOTS_Y, INNER_W, SLOTS);
-  paint(slotArea, C_PRINT_BG, C_PLACE, 12);
-  lblPlace = text(slotArea, 400, 12, C_PLACE_TEXT, "");
+  paint(slotArea, C_PRINT_BG, C_PRINT_TRACK, 12);
+  lblPlace = text(slotArea, Text::Hint, C_PRINT_OFF, "");
   lv_obj_center(lblPlace);
 
   make_symbol(btnPrev, box, LV_SYMBOL_LEFT, page_fire, -1, PAD, SLOTS_Y, 36, SLOTS);
@@ -241,20 +242,20 @@ static void build()
     lv_obj_t *t = tile[i] = card(box, tileX0 + i * (tileW + GAP), SLOTS_Y, tileW, SLOTS, false);
     lv_obj_set_style_radius(t, print_px(10), 0);
     on_tap(t, tile_tap, i);
-    lblSlot[i] = text(t, 600, 10, C_PRINT_DIM, "");
+    lblSlot[i] = text(t, Text::Caps, C_PRINT_DIM, "");
     lv_obj_set_pos(lblSlot[i], print_px(6), print_px(4));
     swatch[i] = part(t, 6, 20, 18, 18);
-    lblType[i] = text(t, 700, 14, C_TEXT, "");
+    lblType[i] = text(t, Text::RowTitle, C_TEXT, "");
     lv_obj_set_pos(lblType[i], print_px(29), print_px(20));
     lv_obj_set_width(lblType[i], print_px(tileW - 4 - 29 - 2));
-    lblColor[i] = text(t, 400, 11, C_PRINT_DIM, "");
+    lblColor[i] = text(t, Text::Caption, C_PRINT_DIM, "");
     lv_obj_set_pos(lblColor[i], print_px(6), print_px(42));
     lv_obj_set_width(lblColor[i], print_px(tileW - 4 - 12));
   }
 
   assignBtn = part(box, PAD, BTN_Y, INNER_W, BTN_H);
   on_tap(assignBtn, assign_tap, 0);
-  assignLbl = text(assignBtn, 600, 16, C_PLACE_TEXT, "");
+  assignLbl = text(assignBtn, Text::ButtonMedium, C_PRINT_OFF, "");
   lv_obj_center(assignLbl);
   make_button(btnRemove, box, remove_fire, 0, PAD, BTN_Y, REMOVE_W, BTN_H);
 }
@@ -265,7 +266,7 @@ static void draw_card(int i, bool filled)
 {
   lv_obj_t *c = emptyCard[i];
   lv_obj_set_style_bg_color(c, lv_color_hex(filled ? C_PRINT_CARD : C_PRINT_BG), 0);
-  lv_obj_set_style_border_color(c, lv_color_hex(filled ? C_PRINT_TEAL : C_DASH), 0);
+  lv_obj_set_style_border_color(c, lv_color_hex(filled ? C_PRINT_TEAL : C_PRINT_QUIET), 0);
   ui_show(emptyNfc[i], !filled && drawnReader);
   ui_show(lblScan[i], !filled);
   ui_show(lblTap[i], !filled);
@@ -285,7 +286,7 @@ static void draw_tile(int i, const AssignTile &t, bool live)
   lv_obj_set_style_text_color(lblType[i], lv_color_hex(t.empty ? C_PRINT_DIM : C_TEXT), 0);
   lv_obj_set_style_text_color(lblColor[i], lv_color_hex(t.assigned ? C_PRINT_OK : C_PRINT_DIM), 0);
   paint(swatch[i], t.empty ? C_PRINT_CARD : t.rgb, C_CARET_OFF, 9);
-  const uint32_t bg = t.assigned ? C_DONE_BG : t.selected ? C_PICKED : C_PRINT_CARD;
+  const uint32_t bg = t.assigned ? C_GOOD_BG : t.selected ? C_PICKED : C_PRINT_CARD;
   const uint32_t line = t.assigned ? C_PRINT_OK : t.selected ? C_PRINT_TEAL : C_PRINT_LINE;
   lv_obj_set_style_bg_color(tile[i], lv_color_hex(bg), 0);
   lv_obj_set_style_border_color(tile[i], lv_color_hex(line), 0);
@@ -346,10 +347,8 @@ void assign_draw(const Snapshot &s, const Roster &r)
   say(lblPlace, v.slotPlaceholder);
   ui_show(btnPrev.btn, v.showSlots);
   ui_show(btnNext.btn, v.showSlots);
-  ui_button_enable(btnPrev, v.prevOn);
-  ui_button_enable(btnNext, v.nextOn);
-  quiet_look(btnPrev, v.prevOn ? C_TEXT : C_CARET_OFF);
-  quiet_look(btnNext, v.nextOn ? C_TEXT : C_CARET_OFF);
+  page_arrow_look(btnPrev, v.prevOn);
+  page_arrow_look(btnNext, v.nextOn);
   for (int i = 0; i < ASSIGN_PAGE; i++) {
     const bool on = v.showSlots && i < v.tileCount;
     ui_show(tile[i], on);
@@ -363,8 +362,8 @@ void assign_draw(const Snapshot &s, const Roster &r)
   lv_obj_set_width(assignBtn, print_px(INNER_W - left));
   say(assignLbl, in.inFlight ? "Assigning..." : v.button);
   const bool go = v.btn == AssignBtnStyle::Enabled, done = v.btn == AssignBtnStyle::Assigned;
-  paint(assignBtn, go ? C_PRINT_PAUSE : done ? C_PRINT_CARD : C_PRINT_BG, go ? C_PRINT_PAUSE : done ? C_DONE_LINE : C_PLACE, 10);
-  lv_obj_set_style_text_color(assignLbl, lv_color_hex(go ? 0xFFFFFF : done ? C_DONE_TEXT : C_PLACE_TEXT), 0);
+  paint(assignBtn, go ? C_PRINT_PAUSE : done ? C_PRINT_CARD : C_PRINT_BG, go ? C_PRINT_PAUSE : done ? C_GOOD_LINE : C_PRINT_TRACK, 10);
+  lv_obj_set_style_text_color(assignLbl, lv_color_hex(go ? C_WHITE : done ? C_GOOD_TEXT : C_PRINT_OFF), 0);
 }
 
 // ---------------------------------------------------------------- open, close, results

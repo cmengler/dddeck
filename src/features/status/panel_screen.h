@@ -1,4 +1,4 @@
-// Remaining 480x272 status screens. Printing itself stays in ui_app.cpp.
+// Remaining 480x272 status screens. Printing itself stays in printing_screen.cpp.
 #pragma once
 #include <lvgl.h>
 #include "bambuddy/model.h"

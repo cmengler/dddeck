@@ -1,34 +1,5 @@
-24 app/ui_app.cpp: direct font choices
-1 features/filament/assign_pick_screen.cpp: colour codes
-18 features/filament/assign_pick_screen.cpp: direct font choices
-7 features/filament/assign_screen.cpp: colour codes
-14 features/filament/assign_screen.cpp: direct font choices
-1 features/filament/assign_screen.cpp: includes app/ui_app.h
 1 features/filament/assign_screen.cpp: includes features/home/home_screen.h
-6 features/filament/filament_screen.cpp: direct font choices
-1 features/filament/filament_screen.cpp: includes app/ui_app.h
-8 features/home/home_screen.cpp: colour codes
-5 features/home/home_screen.cpp: direct font choices
-1 features/home/home_screen.cpp: includes app/ui_app.h
 1 features/home/home_screen.cpp: includes features/filament/assign_screen.h
-7 features/maintenance/maintenance_screen.cpp: direct font choices
-1 features/maintenance/maintenance_screen.cpp: includes app/ui_app.h
-4 features/maintenance/task_screen.cpp: colour codes
-7 features/maintenance/task_screen.cpp: direct font choices
-1 features/printers/printers_screen.cpp: colour codes
-1 features/printers/printers_screen.cpp: includes app/ui_app.h
 1 features/printers/printers_screen.cpp: includes features/home/home_screen.h
-8 features/queue/job_edit_screen.cpp: colour codes
-35 features/queue/job_edit_screen.cpp: direct font choices
-8 features/queue/queue_screen.cpp: colour codes
-15 features/queue/queue_screen.cpp: direct font choices
-1 features/queue/queue_screen.cpp: includes app/ui_app.h
 1 features/queue/queue_screen.cpp: includes features/home/home_screen.h
-1 features/setup/calibrate_esp32.cpp: includes app/ui_app.h
-1 features/setup/setup_web_esp32.cpp: includes app/ui_app.h
-33 features/status/panel_screen.cpp: direct font choices
-1 ui/command.cpp: includes app/ui_app.h
 4 ui/metrics.cpp: direct font choices
-3 ui/parts.cpp: colour codes
-6 ui/parts.cpp: direct font choices
-1 ui/parts.h: colour codes

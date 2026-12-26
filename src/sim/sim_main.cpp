@@ -47,6 +47,8 @@
 #include "features/setup/setup_page.h"
 #include "bambuddy/spools.h"
 #include "app/ui_app.h"
+#include "ui/message_screen.h"
+#include "ui/panel.h"
 #include "features/home/home_screen.h"
 #include "ui/ui_internal.h"
 #include "bambuddy/command_rules.h"
@@ -1937,7 +1939,7 @@ static int run_shots(const std::string &dir)
     std::string text;
     bool bad;
   };
-  std::vector<Notice> notices = {{"Busy, try again", true}}; // ui_app.cpp's own, when the queue is full
+  std::vector<Notice> notices = {{"Busy, try again", true}}; // command.cpp's own, when the queue is full
   for (Command c : {Command::Pause, Command::Resume, Command::Stop, Command::ClearPlate, Command::ClearErrors,
                     Command::ResumeQueue, Command::StartNext, Command::VerdictGood, Command::VerdictReject,
                     Command::PerformTask, Command::QueueStart, Command::QueueRemove, Command::QueueMove, Command::QueueEdit})

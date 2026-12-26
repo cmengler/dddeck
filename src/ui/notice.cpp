@@ -1,8 +1,11 @@
 #include "ui/notice.h"
 #include "ui/backlight.h"
 #include "ui/session.h"
-#include "ui/ui_internal.h"
+#include "ui/metrics.h"
+#include "ui/theme.h"
+#include "ui/widgets.h"
 
+#include <Arduino.h>
 #include <cstdio>
 
 static const uint32_t NOTICE_MS = 2500, NOTICE_BAD_MS = 6000; // a failure stays to be read

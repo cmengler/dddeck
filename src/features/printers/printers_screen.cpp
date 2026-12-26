@@ -1,12 +1,16 @@
-// 480x272 printer list. Shared behaviour stays in ui/core and ui/logic.
+// 480x272 printer list.
 // The printer list: four cards to a page, and buttons to move a page. A tap manages that
 // printer. Made when it is opened and taken away when a printer is chosen, the way the
 // maintenance screen is, so both are not in LVGL's memory together.
-#include "app/ui_app.h"
+#include "ui/panel.h"
 #include "features/home/home_screen.h"
 #include "ui/ui_internal.h"
 #include "ui/button_kind.h"
 #include "ui/format.h"
+#include "ui/components/card.h"
+#include "ui/components/header.h"
+#include "ui/components/icon_button.h"
+#include "ui/components/pager.h"
 
 #include <cstdio>
 #include <cstring>
@@ -17,7 +21,6 @@ static const int RAIL_GAP = 8; // on both sides of the page buttons
 static const int DOT = 6;
 static const int DOT_GAP = 8;
 static const int MAX_PAGES = (MAX_PRINTERS + PRINTER_PAGE - 1) / PRINTER_PAGE;
-static const uint32_t C_ROW_ON = 0x1B324E; // C_ROW with the blue accent laid over it
 
 static lv_obj_t *listBox = nullptr;
 static lv_obj_t *lblEmpty;
@@ -52,17 +55,6 @@ static void hidden(lv_obj_t *o, bool hide)
 {
   if (hide) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
-}
-
-// The page arrows use the wide printing header look: dark fill, thin border, larger corners.
-// ui_button_enable paints the quiet grey again, so this runs after every enable.
-static void style_rail(UiButton &b)
-{
-  lv_obj_set_style_radius(b.btn, print_px(10), 0);
-  lv_obj_set_style_bg_color(b.btn, lv_color_hex(C_PRINT_CARD), 0);
-  lv_obj_set_style_border_width(b.btn, print_px(2), 0);
-  lv_obj_set_style_border_color(b.btn, lv_color_hex(C_PRINT_LINE), 0);
-  lv_obj_set_style_text_color(b.label, lv_color_hex(b.enabled ? C_TEXT : C_CARET_OFF), 0);
 }
 
 static void back_fire(UiButton &)
@@ -106,27 +98,17 @@ static void row_fire(lv_event_t *e)
 void printers_create(lv_obj_t *header)
 {
   ui_button_create(btnBack, header, back_fire);
-  lv_obj_set_size(btnBack.btn, print_px(44), print_px(40));
+  lv_obj_set_size(btnBack.btn, print_px(BACK_W), print_px(HEAD_H));
   lv_obj_set_ext_click_area(btnBack.btn, px(HEADER_ICON_REACH));
   ui_button_set(btnBack, LV_SYMBOL_LEFT, Kind::Quiet, false);
   lv_obj_add_flag(btnBack.btn, LV_OBJ_FLAG_HIDDEN); // until the roster has more than one printer
-  printers_print_chrome();
+  header_button_look(btnBack);
 }
 
 void printers_set_back(bool on)
 {
   if (!btnBack.btn) return;
   hidden(btnBack.btn, !on);
-}
-
-void printers_print_chrome()
-{
-  if (!btnBack.btn) return;
-  lv_obj_set_size(btnBack.btn, print_px(44), print_px(40));
-  lv_obj_set_style_radius(btnBack.btn, print_px(10), 0);
-  lv_obj_set_style_bg_color(btnBack.btn, lv_color_hex(C_PRINT_CARD), 0);
-  lv_obj_set_style_border_width(btnBack.btn, print_px(2), 0);
-  lv_obj_set_style_border_color(btnBack.btn, lv_color_hex(C_PRINT_LINE), 0);
 }
 
 void printers_note(int printerId)
@@ -170,21 +152,11 @@ void printers_close()
 static void build()
 {
   if (listBox) return;
-  listBox = ui_box(lv_screen_active());
-  lv_obj_set_style_bg_color(listBox, lv_color_hex(C_PRINT_BG), 0);
+  listBox = make_screen();
   btnUp = UiButton();
   btnDown = UiButton();
-  btnHome = UiButton();
 
-  ui_button_create(btnHome, listBox, home_fire);
-  lv_obj_set_pos(btnHome.btn, print_px(8), print_px(8));
-  lv_obj_set_size(btnHome.btn, print_px(44), print_px(40));
-  ui_button_set(btnHome, LV_SYMBOL_LEFT, Kind::Quiet, false);
-  lv_obj_set_style_radius(btnHome.btn, print_px(10), 0);
-  lv_obj_set_style_bg_color(btnHome.btn, lv_color_hex(C_PRINT_CARD), 0);
-  lv_obj_set_style_border_width(btnHome.btn, print_px(2), 0);
-  lv_obj_set_style_border_color(btnHome.btn, lv_color_hex(C_PRINT_LINE), 0);
-  lv_obj_set_style_text_color(btnHome.label, lv_color_hex(C_TEXT), 0);
+  make_symbol(btnHome, listBox, LV_SYMBOL_LEFT, home_fire, 0, PAD, PAD, BACK_W, HEAD_H);
 
   const int railX = rail_x();
   const int bodyTop = body_top();
@@ -193,12 +165,10 @@ static void build()
   lv_obj_set_pos(btnUp.btn, px(railX), px(bodyTop));
   lv_obj_set_size(btnUp.btn, px(TARGET), px(TARGET));
   ui_button_set(btnUp, LV_SYMBOL_UP, Kind::Quiet, false);
-  style_rail(btnUp);
   ui_button_create(btnDown, listBox, page_fire, 1);
   lv_obj_set_pos(btnDown.btn, px(railX), px(bodyTop + bodyH - TARGET));
   lv_obj_set_size(btnDown.btn, px(TARGET), px(TARGET));
   ui_button_set(btnDown, LV_SYMBOL_DOWN, Kind::Quiet, false);
-  style_rail(btnDown);
 
   for (int i = 0; i < MAX_PAGES; i++) {
     dot[i] = ui_plain(listBox);
@@ -363,10 +333,8 @@ void printers_draw()
   build();
   PrinterWindow w = printer_window(roster.count, page);
   page = w.page;
-  ui_button_enable(btnUp, w.up);
-  ui_button_enable(btnDown, w.down);
-  style_rail(btnUp);
-  style_rail(btnDown);
+  page_arrow_look(btnUp, w.up);
+  page_arrow_look(btnDown, w.down);
   place_dots(w);
 
   hidden(lblEmpty, roster.count > 0);

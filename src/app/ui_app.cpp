@@ -1,17 +1,18 @@
-// 480x272 screens. Shared behaviour stays in ui/core and ui/logic.
-// Printing, the message screens and the calibration screen. Other status states are drawn
-// in panel_screen.cpp. What to show is decided in status_view.cpp; buttons, notices and the backlight
-// live in ui/core.
+// The status screen, and which screen is up. What the status screen shows is decided in
+// status_view.cpp and drawn in printing_screen.cpp and panel_screen.cpp.
 #include "app/ui_app.h"
 #include "bambuddy/api.h"
 #include "platform/display.h"
 #include "ui/fonts.h"
 #include "ui/icons.h"
+#include "ui/message_screen.h"
+#include "ui/panel.h"
 #include "ui/ui_internal.h"
 #include "features/status/status_view.h"
 #include "features/filament/assign_screen.h"
 #include "features/home/home_screen.h"
 #include "features/status/panel_screen.h"
+#include "features/status/printing_screen.h"
 #include "bambuddy/command_rules.h"
 #include "ui/button_kind.h"
 
@@ -20,24 +21,13 @@
 static const uint32_t PRESS_FREEZE_MS = 5000; // a finger this long is not mid-hold any more
 static const uint32_t PENDING_NOTICE_MS = 12000; // longer than any request can take
 static const uint32_t DIM_AFTER_MS = 60000;
-static const int HEADER_H = 40, BUTTON_H = 56;
+static const int NOTICE_H = 40; // units
 
-static lv_obj_t *mainBox, *msgBox, *calBox;
+static lv_obj_t *mainBox;
 // status screen
 static lv_obj_t *header, *nameCol, *lblName, *lblModel, *body;
-// Printing: a progress card and a row of temperature tiles.
-static lv_obj_t *printStack, *cardsRow, *progressCard, *wideBar, *wideFoot, *topRow, *pctRow;
-static lv_obj_t *lblStatus, *lblWideJob, *lblPctNum, *lblPctSign, *lblWideLeft, *lblWideLayers;
-static lv_obj_t *tempRow, *tempCard[3], *lblTempName[3], *lblTempVal[3];
 static lv_obj_t *btnRow;
 static UiButton btn[MAX_ACTIONS];
-// message and code screens
-static lv_obj_t *lblMsgTitle, *msgMid, *spinner, *lblMsgBody, *codeBox, *qrFrame, *qr, *lblCode[5], *msgBtnRow;
-static UiButton btnMsg[2];
-static int msgPressed = 0;
-static bool msgOffersSettings = false; // the first button is "Hold to open settings"
-// calibration
-static lv_obj_t *lblCal, *crossH, *crossV;
 static Action actions[MAX_ACTIONS];
 static int actionCount = 0;
 static uint32_t shownToast = 0, pressedSince = 0;
@@ -49,8 +39,6 @@ static uint32_t shownRoster = UINT32_MAX;
 static int waitPrinter = 0; // the list has closed and this printer's first status has not arrived
 
 // ---------------------------------------------------------------- shared helpers
-
-static int line_height(const lv_font_t *f) { return lv_font_get_line_height(f); }
 
 static lv_obj_t *row_of(lv_obj_t *parent, int gap)
 {
@@ -95,134 +83,8 @@ static void action_fire(UiButton &b)
 
 // ---------------------------------------------------------------- building the screens
 
-// The calibration cross: odd sizes in pixels, so it has a centre pixel.
-#define CROSS_LEN (px(33) | 1)
-#define CROSS_THICK (px(3) | 1)
-
-// A row of buttons side by side, sharing the width.
-static lv_obj_t *button_row(lv_obj_t *parent, int x, int y, int w, int h)
-{
-  lv_obj_t *row = ui_plain(parent);
-  lv_obj_set_pos(row, px(x), px(y));
-  lv_obj_set_size(row, px(w), px(h));
-  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(row, px(8), 0);
-  return row;
-}
-
-static void message_fire(UiButton &b)
-{
-  if (b.tag == 1 && msgOffersSettings) ui_open_settings();
-  else msgPressed = b.tag;
-}
-
-static void paint_print_card(lv_obj_t *o, int radius)
-{
-  lv_obj_set_style_bg_color(o, lv_color_hex(C_PRINT_CARD), 0);
-  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(o, print_px(radius), 0);
-  lv_obj_set_style_border_width(o, print_px(2), 0);
-  lv_obj_set_style_border_color(o, lv_color_hex(C_PRINT_LINE), 0);
-}
-
-static void build_wide_printing(lv_obj_t *parent)
-{
-  printStack = ui_plain(parent);
-  lv_obj_set_width(printStack, lv_pct(100));
-  lv_obj_set_flex_grow(printStack, 1);
-  lv_obj_set_flex_flow(printStack, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_row(printStack, print_px(6), 0);
-  ui_show(printStack, false);
-
-  cardsRow = ui_plain(printStack);
-  lv_obj_set_width(cardsRow, lv_pct(100));
-  lv_obj_set_flex_grow(cardsRow, 1);
-  lv_obj_set_flex_flow(cardsRow, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(cardsRow, print_px(6), 0);
-
-  progressCard = ui_plain(cardsRow);
-  lv_obj_set_flex_grow(progressCard, 1);
-  lv_obj_set_style_min_width(progressCard, 0, 0);
-  lv_obj_set_height(progressCard, lv_pct(100));
-  lv_obj_set_flex_flow(progressCard, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(progressCard, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-  lv_obj_set_style_pad_hor(progressCard, print_px(12), 0);
-  lv_obj_set_style_pad_ver(progressCard, print_px(10), 0);
-  paint_print_card(progressCard, 12);
-
-  topRow = ui_plain(progressCard);
-  lv_obj_set_width(topRow, lv_pct(100));
-  lv_obj_set_height(topRow, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(topRow, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(topRow, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lblStatus = ui_label(topRow, sora_font(700, 22), C_PRINT_BLUE, 0, 0, 0);
-  lv_obj_set_width(lblStatus, LV_SIZE_CONTENT);
-  pctRow = ui_plain(topRow);
-  lv_obj_set_size(pctRow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(pctRow, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(pctRow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lblPctNum = ui_label(pctRow, sora_font(700, 22), C_TEXT, 0, 0, 0);
-  lv_obj_set_width(lblPctNum, LV_SIZE_CONTENT);
-  lv_label_set_long_mode(lblPctNum, LV_LABEL_LONG_CLIP);
-  lblPctSign = ui_label(pctRow, sora_font(600, 11), C_PRINT_DIM, 0, 0, 0);
-  lv_obj_set_width(lblPctSign, LV_SIZE_CONTENT);
-  lv_label_set_text(lblPctSign, "%");
-  // Flex lines up the label boxes; the glyphs sit on different baselines inside those boxes.
-  lv_obj_set_style_translate_y(lblPctSign,
-                               sora_font(600, 11)->base_line - sora_font(700, 22)->base_line, 0);
-
-  lblWideJob = ui_label(progressCard, sora_font(400, 11), C_PRINT_DIM, 0, 0, 0);
-  lv_obj_set_width(lblWideJob, lv_pct(100));
-
-  wideBar = lv_bar_create(progressCard);
-  lv_obj_set_width(wideBar, lv_pct(100));
-  lv_obj_set_height(wideBar, print_px(7));
-  lv_bar_set_range(wideBar, 0, 100);
-  lv_obj_set_style_bg_color(wideBar, lv_color_hex(C_PRINT_TRACK), LV_PART_MAIN);
-  lv_obj_set_style_bg_color(wideBar, lv_color_hex(C_PRINT_BLUE), LV_PART_INDICATOR);
-  lv_obj_set_style_radius(wideBar, print_px(4), LV_PART_MAIN);
-  lv_obj_set_style_radius(wideBar, print_px(4), LV_PART_INDICATOR);
-  lv_obj_remove_flag(wideBar, LV_OBJ_FLAG_CLICKABLE);
-
-  wideFoot = ui_plain(progressCard);
-  lv_obj_set_width(wideFoot, lv_pct(100));
-  lv_obj_set_height(wideFoot, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(wideFoot, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(wideFoot, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lblWideLeft = ui_label(wideFoot, sora_font(600, 14), C_TEXT, 0, 0, 0);
-  lv_obj_set_width(lblWideLeft, LV_SIZE_CONTENT);
-  lv_label_set_long_mode(lblWideLeft, LV_LABEL_LONG_CLIP);
-  lblWideLayers = ui_label(wideFoot, sora_font(400, 11), C_PRINT_DIM, 0, 0, 0);
-  lv_obj_set_width(lblWideLayers, LV_SIZE_CONTENT);
-  lv_obj_set_style_text_align(lblWideLayers, LV_TEXT_ALIGN_RIGHT, 0);
-
-  tempRow = ui_plain(printStack);
-  lv_obj_set_width(tempRow, lv_pct(100));
-  lv_obj_set_height(tempRow, print_px(36));
-  lv_obj_set_flex_flow(tempRow, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(tempRow, print_px(6), 0);
-  const char *names[3] = {"Nozzle", "Bed", "Chamber"};
-  for (int i = 0; i < 3; i++) {
-    tempCard[i] = ui_plain(tempRow);
-    lv_obj_set_flex_grow(tempCard[i], 1);
-    lv_obj_set_height(tempCard[i], lv_pct(100));
-    lv_obj_set_flex_flow(tempCard[i], LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(tempCard[i], LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_hor(tempCard[i], print_px(10), 0);
-    paint_print_card(tempCard[i], 10);
-    lblTempName[i] = ui_label(tempCard[i], sora_font(400, 11), C_PRINT_DIM, 0, 0, 0);
-    lv_obj_set_width(lblTempName[i], LV_SIZE_CONTENT);
-    lv_label_set_text(lblTempName[i], names[i]);
-    lblTempVal[i] = ui_label(tempCard[i], sora_font(700, 14), C_TEXT, 0, 0, 0);
-    lv_obj_set_width(lblTempVal[i], LV_SIZE_CONTENT);
-    lv_label_set_long_mode(lblTempVal[i], LV_LABEL_LONG_CLIP);
-  }
-  lv_obj_move_to_index(printStack, 0);
-}
-
 static void build_status(lv_obj_t *scr)
 {
-  const int W = ui.uw, H = ui.uh;
   mainBox = ui_box(scr);
   lv_obj_set_style_bg_color(mainBox, lv_color_hex(C_PRINT_BG), 0);
 
@@ -238,16 +100,13 @@ static void build_status(lv_obj_t *scr)
   lv_obj_set_flex_grow(nameCol, 1);
   lv_obj_set_style_min_width(nameCol, 0, 0);
   lv_obj_set_flex_flow(nameCol, LV_FLEX_FLOW_COLUMN);
-  lblName = ui_label(nameCol, sora_font(700, 17), C_TEXT, 0, 0, 0);
+  lblName = ui_label(nameCol, font_of(Text::Title), C_TEXT, 0, 0, 0);
   lv_obj_set_width(lblName, lv_pct(100));
-  lblModel = ui_label(nameCol, sora_font(400, 11), C_PRINT_DIM, 0, 0, 0);
+  lblModel = ui_label(nameCol, font_of(Text::Caption), C_PRINT_DIM, 0, 0, 0);
   lv_obj_set_width(lblModel, lv_pct(100));
   ui_show(lblModel, false);
   filament_create(header);
   tasks_create(scr, header);
-  printers_print_chrome();
-  filament_print_chrome();
-  tasks_print_chrome();
 
   body = ui_plain(mainBox);
   lv_obj_set_pos(body, print_px(8), print_px(8) + print_px(40) + print_px(6));
@@ -257,7 +116,8 @@ static void build_status(lv_obj_t *scr)
   // The printing cards are made when that layout is shown, and removed again when it is
   // not: the filament and maintenance screens need the memory, and both stay up with this one.
 
-  btnRow = button_row(mainBox, 8, H - BUTTON_H - 6, W - 16, BUTTON_H);
+  btnRow = ui_plain(mainBox); // placed when it is drawn
+  lv_obj_set_flex_flow(btnRow, LV_FLEX_FLOW_ROW);
   for (int i = 0; i < MAX_ACTIONS; i++) {
     ui_button_create(btn[i], btnRow, action_fire, i);
     lv_obj_set_height(btn[i].btn, lv_pct(100));
@@ -266,116 +126,19 @@ static void build_status(lv_obj_t *scr)
   }
 }
 
-// The message and code screens, and the calibration screen below, are made when they are shown
-// and taken away when the status screen comes back: LVGL's memory is small, and only one of
-// them and the status screen is ever needed at a time.
-static void build_message()
+// A message comes in front of whatever is up.
+static void cover()
 {
-  if (msgBox) return;
-  const int W = ui.uw, H = ui.uh;
-  msgBox = ui_box(lv_screen_active());
-  for (UiButton &b : btnMsg) b = UiButton();
-  lblMsgTitle = ui_label(msgBox, ui.medium, C_TEXT, 10, 9, W - 20);
-
-  // A plain message: its words in the middle, under a spinner when the panel is waiting.
-  msgMid = ui_plain(msgBox);
-  lv_obj_set_pos(msgMid, px(10), px(HEADER_H));
-  lv_obj_set_width(msgMid, px(W - 20));
-  lv_obj_set_flex_flow(msgMid, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(msgMid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_row(msgMid, px(12), 0);
-#if LV_USE_SPINNER
-  spinner = lv_spinner_create(msgMid);
-  lv_spinner_set_anim_params(spinner, 1200, 240);
-  lv_obj_set_size(spinner, px(34), px(34));
-  lv_obj_set_style_arc_width(spinner, px(4), LV_PART_MAIN);
-  lv_obj_set_style_arc_width(spinner, px(4), LV_PART_INDICATOR);
-  lv_obj_set_style_arc_color(spinner, lv_color_hex(C_CHIP), LV_PART_MAIN);
-  lv_obj_set_style_arc_color(spinner, lv_color_hex(C_BAR), LV_PART_INDICATOR);
-  lv_obj_remove_flag(spinner, LV_OBJ_FLAG_CLICKABLE);
-#else
-  spinner = ui_plain(msgMid);
-#endif
-  lblMsgBody = lv_label_create(msgMid);
-  lv_obj_set_width(lblMsgBody, lv_pct(100));
-  lv_obj_set_style_text_color(lblMsgBody, lv_color_hex(C_TEXT), 0);
-  lv_obj_set_style_text_align(lblMsgBody, LV_TEXT_ALIGN_CENTER, 0);
-  lv_label_set_long_mode(lblMsgBody, LV_LABEL_LONG_WRAP);
-
-  // Something to join or open: a QR code, and beside it the same as text, large enough to type from.
-  codeBox = ui_plain(msgBox);
-  lv_obj_set_pos(codeBox, px(10), px(HEADER_H + 4));
-  lv_obj_set_size(codeBox, px(W - 20), px(H - HEADER_H - 4));
-  const int QR = 92, COL = QR + 12 + 8;
-  qrFrame = ui_plain(codeBox); // the white margin a QR code needs around it
-  lv_obj_set_size(qrFrame, px(QR + 12), px(QR + 12));
-  lv_obj_set_style_bg_color(qrFrame, lv_color_white(), 0);
-  lv_obj_set_style_bg_opa(qrFrame, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(qrFrame, px(4), 0);
-#if LV_USE_QRCODE
-  qr = lv_qrcode_create(qrFrame);
-  lv_qrcode_set_size(qr, px(QR));
-  lv_qrcode_set_dark_color(qr, lv_color_black());
-  lv_qrcode_set_light_color(qr, lv_color_white());
-  lv_obj_center(qr);
-#endif
-  const int y[5] = {0, 16, 44, 60, 94};
-  for (int i = 0; i < 5; i++) lblCode[i] = ui_label(codeBox, ui.small, i == 1 || i == 3 ? C_TEXT : C_DIM, COL, y[i], W - 20 - COL);
-
-  msgBtnRow = button_row(msgBox, 8, H - BUTTON_H - 6, W - 16, BUTTON_H);
-  for (int i = 0; i < 2; i++) {
-    ui_button_create(btnMsg[i], msgBtnRow, message_fire, i + 1);
-    lv_obj_set_height(btnMsg[i].btn, lv_pct(100));
-    lv_obj_set_flex_grow(btnMsg[i].btn, 1);
-  }
-  ui_show(msgBtnRow, false);
-}
-
-static void drop_message()
-{
-  if (!msgBox) return;
-  lv_obj_delete(msgBox); // never reached from one of its own buttons, so it can go at once
-  msgBox = nullptr;
-  msgPressed = 0;
-  msgOffersSettings = false;
-}
-
-static void build_calibration()
-{
-  if (calBox) return;
-  const int W = ui.uw;
-  const int wide = W - 20;       // the full width, inside a margin of 10
-  const int mid = 0;
-  calBox = ui_box(lv_screen_active());
-  lv_obj_t *calTitle = ui_label(calBox, ui.medium, C_TEXT, 10, mid + 84, wide);
-  lv_obj_set_style_text_align(calTitle, LV_TEXT_ALIGN_CENTER, 0);
-  lv_label_set_text(calTitle, "Touch calibration");
-  lblCal = lv_label_create(calBox);
-  lv_obj_set_style_text_font(lblCal, ui.small, 0);
-  lv_obj_set_style_text_color(lblCal, lv_color_hex(C_DIM), 0);
-  lv_obj_set_pos(lblCal, px(10), px(mid + 114));
-  lv_obj_set_width(lblCal, px(wide));
-  lv_label_set_long_mode(lblCal, LV_LABEL_LONG_WRAP);
-  lv_obj_set_style_text_align(lblCal, LV_TEXT_ALIGN_CENTER, 0);
-  for (lv_obj_t **line : {&crossH, &crossV}) {
-    *line = ui_plain(calBox);
-    lv_obj_set_style_bg_color(*line, lv_color_hex(C_LIT), 0);
-    lv_obj_set_style_bg_opa(*line, LV_OPA_COVER, 0);
-  }
-  lv_obj_set_size(crossH, CROSS_LEN, CROSS_THICK);
-  lv_obj_set_size(crossV, CROSS_THICK, CROSS_LEN);
-}
-
-static void drop_calibration()
-{
-  if (!calBox) return;
-  lv_obj_delete(calBox);
-  calBox = nullptr;
+  ui_show(mainBox, false);
+  panel_hide();
+  tasks_close();
+  filament_close();
 }
 
 void ui_begin()
 {
   lv_obj_t *scr = lv_screen_active();
+  ui_message_begin(cover);
   ui_layout_begin(lv_display_get_horizontal_resolution(nullptr), lv_display_get_vertical_resolution(nullptr));
   lv_obj_set_style_bg_color(scr, lv_color_hex(C_BG), 0);
   lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
@@ -386,7 +149,7 @@ void ui_begin()
 
   // The notice: a band over the whole header, above everything. It covers the header on
   // purpose and entirely, the part of the screen that can best be missed for a moment.
-  ui_notice_build(px(HEADER_H), px(TARGET - HEADER_H));
+  ui_notice_build(px(NOTICE_H), px(TARGET - NOTICE_H));
 
   ui_show(mainBox, false);
 #ifndef PANEL_STATUS_CYCLE
@@ -396,106 +159,7 @@ void ui_begin()
   ui_session.activeAt = millis() | 1;
 }
 
-// ---------------------------------------------------------------- message screens
-
-static void show_message_screen(const char *title, bool code)
-{
-  build_message();
-  drop_calibration();
-  lv_label_set_text(lblMsgTitle, title);
-  ui_show(msgMid, !code);
-  ui_show(codeBox, code);
-  ui_show(msgBtnRow, false);
-  msgPressed = 0;
-  msgOffersSettings = false;
-  ui_show(mainBox, false);
-  panel_hide();
-  tasks_close();
-  filament_close();
-  ui_session.shownSeq = UINT32_MAX; // the status screen redraws when it comes back
-}
-
-// The middle of a plain message: as tall as the room above the buttons, when there are any.
-static void size_message(bool buttons)
-{
-  lv_obj_set_height(msgMid, px(ui.uh - HEADER_H - (buttons ? BUTTON_H + 12 : 10)));
-}
-
-void ui_message(const char *title, const char *body, bool waiting)
-{
-  show_message_screen(title, false);
-  ui_show(spinner, waiting);
-  // A short message is worth reading from a step away; a long one has to fit.
-  lv_obj_set_style_text_font(lblMsgBody, ui_fit_font(body, px(ui.uw - 20), 3, ui.medium), 0);
-  lv_label_set_text(lblMsgBody, body);
-  size_message(false);
-  lv_refr_now(nullptr);
-}
-
-void ui_code(const CodeScreen &c)
-{
-  show_message_screen(c.title, true);
-#if LV_USE_QRCODE
-  lv_qrcode_update(qr, c.qr, strlen(c.qr));
-#endif
-  const char *text[5] = {c.label1, c.value1, c.label2, c.value2, c.note};
-  lv_obj_update_layout(codeBox);
-  for (int i = 0; i < 5; i++) {
-    // The two values are what gets typed: as large as fits beside the code.
-    if (i == 1 || i == 3) {
-      const lv_font_t *f = ui_fit_font(text[i], lv_obj_get_width(lblCode[i]), 1, i == 3 ? ui.large : ui.medium);
-      lv_obj_set_style_text_font(lblCode[i], f, 0);
-      lv_obj_set_height(lblCode[i], line_height(f));
-    }
-    lv_label_set_text(lblCode[i], text[i]);
-  }
-  lv_refr_now(nullptr);
-}
-
-void ui_message_buttons(const char *a, const char *b)
-{
-  if (!msgBox) return; // no message screen is showing
-  const char *text[2] = {a, b};
-  ui_show(msgBtnRow, a || b);
-  for (int i = 0; i < 2; i++) ui_show(btnMsg[i].btn, text[i] != nullptr);
-  lv_obj_update_layout(msgBtnRow);
-  for (int i = 0; i < 2; i++)
-    if (text[i]) ui_button_set(btnMsg[i], text[i], Kind::Quiet, false);
-  size_message(a || b);
-  msgPressed = 0;
-  msgOffersSettings = false;
-  lv_refr_now(nullptr);
-}
-
-int ui_message_pressed()
-{
-  int p = msgPressed;
-  msgPressed = 0;
-  return p;
-}
-
-// x and y are in pixels: the calibration works on the panel's own grid.
-void ui_calibrate(int step, int total, int x, int y)
-{
-  char buf[80];
-  snprintf(buf, sizeof(buf), "Tap the centre of the cross (%d of %d).\nA fingernail or stylus works best.", step, total);
-  build_calibration();
-  drop_message();
-  tasks_close();
-  filament_close();
-  panel_hide();
-  lv_label_set_text(lblCal, buf);
-  lv_obj_set_pos(crossH, x - CROSS_LEN / 2, y - CROSS_THICK / 2);
-  lv_obj_set_pos(crossV, x - CROSS_THICK / 2, y - CROSS_LEN / 2);
-  ui_show(mainBox, false);
-  ui_notice_hide(); // nothing may cover the cross or the text
-  ui_session.shownSeq = UINT32_MAX;
-  lv_refr_now(nullptr);
-}
-
 // ---------------------------------------------------------------- drawing the status screen
-
-static int rounded_deg(float f) { return (int)(f < 0 ? f - 0.5f : f + 0.5f); }
 
 static const char *model_of(const Snapshot &s)
 {
@@ -540,7 +204,7 @@ static void style_print_buttons()
       lv_obj_set_style_text_color(b.label, lv_color_hex(b.enabled ? C_PRINT_STOP_TEXT : C_DIM), 0);
       lv_obj_set_style_text_color(btnSym[i], lv_color_hex(b.enabled ? C_PRINT_STOP_TEXT : C_DIM), 0);
       lv_obj_set_style_image_recolor(btnHold[i], lv_color_hex(b.enabled ? C_PRINT_STOP_TEXT : C_DIM), 0);
-      lv_obj_set_style_text_font(b.label, sora_font(600, 15), 0);
+      lv_obj_set_style_text_font(b.label, font_of(Text::ButtonSmall), 0);
     } else {
       lv_obj_set_style_bg_opa(b.btn, LV_OPA_COVER, 0);
       lv_obj_set_style_bg_color(b.btn, lv_color_hex(b.enabled ? C_PRINT_PAUSE : C_GREY), 0);
@@ -548,7 +212,7 @@ static void style_print_buttons()
       lv_obj_set_style_border_color(b.btn, lv_color_hex(b.enabled ? C_PRINT_PAUSE : C_GREY), 0);
       lv_obj_set_style_text_color(b.label, lv_color_hex(C_TEXT), 0);
       lv_obj_set_style_text_color(btnSym[i], lv_color_hex(C_TEXT), 0);
-      lv_obj_set_style_text_font(b.label, sora_font(600, 17), 0);
+      lv_obj_set_style_text_font(b.label, font_of(Text::Button), 0);
     }
     lv_obj_update_layout(b.btn);
     int gap = print_px(8);
@@ -564,64 +228,9 @@ static void style_print_buttons()
   }
 }
 
-// Taken away whenever this layout is not on screen. Kept only while it is shown: the filament
-// and maintenance screens are built on top of the status screen and need the memory back.
-static void drop_wide_printing()
-{
-  if (!printStack) return;
-  lv_obj_delete(printStack);
-  printStack = cardsRow = progressCard = wideBar = wideFoot = topRow = pctRow = nullptr;
-  lblStatus = lblWideJob = lblPctNum = lblPctSign = lblWideLeft = lblWideLayers = tempRow = nullptr;
-  for (int i = 0; i < 3; i++) tempCard[i] = lblTempName[i] = lblTempVal[i] = nullptr;
-}
-
-// Running print: progress card and temperature tiles.
-static void draw_wide_print(const Snapshot &s)
-{
-  char buf[160];
-  if (!printStack) build_wide_printing(body);
-  ui_show(printStack, true);
-
-  uint32_t tone = C_PRINT_BLUE;
-  lv_label_set_text(lblStatus, "Printing");
-  lv_obj_set_style_text_color(lblStatus, lv_color_hex(tone), 0);
-  lv_obj_set_style_text_font(lblStatus, sora_font(700, 22), 0);
-  lv_obj_set_height(lblStatus, line_height(sora_font(700, 22)));
-
-  ui_show(lblWideJob, s.job[0] != 0);
-  if (s.job[0]) ui_set_text(lblWideJob, s.job);
-  snprintf(buf, sizeof(buf), "%d", progress_percent(s));
-  // A missed answer greys the percent.
-  lv_obj_set_style_text_color(lblPctNum, lv_color_hex(s.httpCode == 200 ? C_TEXT : C_GREY), 0);
-  lv_label_set_text(lblPctNum, buf);
-  lv_obj_set_style_text_font(lblPctNum, sora_font(700, 22), 0);
-  lv_obj_set_style_text_font(lblPctSign, sora_font(600, 11), 0);
-  lv_obj_set_height(lblPctNum, line_height(sora_font(700, 22)));
-  lv_obj_set_height(lblPctSign, line_height(sora_font(600, 11)));
-  lv_obj_set_style_translate_y(lblPctSign,
-                               sora_font(600, 11)->base_line - sora_font(700, 22)->base_line, 0);
-  lv_obj_set_style_bg_color(wideBar, lv_color_hex(tone), LV_PART_INDICATOR);
-  lv_bar_set_value(wideBar, progress_percent(s), LV_ANIM_OFF);
-
-  format_left(buf, sizeof(buf), s);
-  lv_label_set_text(lblWideLeft, buf);
-  lv_obj_set_height(lblWideLeft, line_height(sora_font(600, 14)));
-
-  const float vals[3] = {s.nozzle, s.bed, s.chamber};
-  for (int i = 0; i < 3; i++) {
-    snprintf(buf, sizeof(buf), "%d\xC2\xB0", rounded_deg(vals[i]));
-    lv_label_set_text(lblTempVal[i], buf);
-  }
-
-  buf[0] = 0;
-  if (s.totalLayers > 0) snprintf(buf, sizeof(buf), "Layer %d/%d", s.layer, s.totalLayers);
-  lv_label_set_text(lblWideLayers, buf);
-  ui_show(lblWideLayers, buf[0] != 0);
-}
-
 static void hide_printing()
 {
-  drop_wide_printing();
+  printing_drop();
   ui_show(body, false);
   ui_show(btnRow, false);
   for (lv_obj_t *sym : btnSym) if (sym) ui_show(sym, false);
@@ -631,20 +240,18 @@ static void hide_printing()
 static void draw(const Snapshot &s)
 {
   if (panelView == PanelView::Offline || panelView == PanelView::CheckSettings) {
-    drop_wide_printing();
+    printing_drop();
     ui_notice_hide();
-    drop_message();
-    drop_calibration();
+    ui_message_drop();
     tasks_close();
     filament_close();
     ui_show(mainBox, false);
     panel_draw(panelView, s);
     return;
   }
-  drop_message();
-  drop_calibration();
+  ui_message_drop();
   if (tasks_showing()) {
-    drop_wide_printing();
+    printing_drop();
     panel_hide();
     filament_close();
     ui_show(mainBox, false);
@@ -653,7 +260,7 @@ static void draw(const Snapshot &s)
   }
   tasks_close();
   if (filament_showing()) {
-    drop_wide_printing();
+    printing_drop();
     panel_hide();
     ui_show(mainBox, false);
     filament_draw(s, latestRoster);
@@ -684,14 +291,14 @@ static void draw(const Snapshot &s)
   ui_show(lblModel, model[0] != 0);
   if (model[0]) ui_set_text(lblModel, model);
   lv_obj_update_layout(lblName);
-  lv_obj_set_style_text_font(lblName, sora_font(700, 17), 0);
+  lv_obj_set_style_text_font(lblName, font_of(Text::Title), 0);
   ui_set_text(lblName, s.name);
 
   if (printing) {
     panel_hide();
     ui_show(body, true);
     actionCount = pick_panel_actions(PanelView::Printing, s, actions);
-    draw_wide_print(s);
+    printing_draw(body, s);
     ui_show(btnRow, actionCount > 0);
     draw_buttons();
     style_print_buttons();
@@ -863,8 +470,8 @@ void ui_update(const Snapshot &incoming)
   // Boot and setup messages stay until Bambuddy has answered the printer list. After that,
   // Home (or the printer page) takes the screen. A later message, such as Opening, stays
   // until the page it is waiting for is ready to draw.
-  bool bootMessage = msgBox && !latestRoster.attempted;
-  bool holdMessage = msgBox && (bootMessage || waitPrinter);
+  bool bootMessage = ui_message_showing() && !latestRoster.attempted;
+  bool holdMessage = ui_message_showing() && (bootMessage || waitPrinter);
   bool drawHome = !holdMessage && home && (ui_session.shownSeq == UINT32_MAX || latestRoster.seq != shownRoster);
   bool drawList = !holdMessage && list && (ui_session.shownSeq == UINT32_MAX || latestRoster.seq != shownRoster);
   bool drawQueue = !holdMessage && queue && !holding && (ui_session.shownSeq == UINT32_MAX || latestRoster.seq != shownRoster);
@@ -879,9 +486,8 @@ void ui_update(const Snapshot &incoming)
     ui_session.rendered = s;
     panelView = resolveView(s, options);
     if (home) {
-      drop_message();
-      drop_calibration();
-      tasks_drop();
+      ui_message_drop();
+          tasks_drop();
       filament_drop();
       printers_close();
       panel_hide();
@@ -890,9 +496,8 @@ void ui_update(const Snapshot &incoming)
       shownRoster = latestRoster.seq;
       ui_session.shownSeq = s.seq;
     } else if (list) {
-      drop_message();
-      drop_calibration();
-      tasks_drop();
+      ui_message_drop();
+          tasks_drop();
       filament_drop();
       home_close();
       panel_hide();
@@ -901,9 +506,8 @@ void ui_update(const Snapshot &incoming)
       shownRoster = latestRoster.seq;
       ui_session.shownSeq = s.seq;
     } else if (queue || assign) {
-      drop_message();
-      drop_calibration();
-      tasks_drop();
+      ui_message_drop();
+          tasks_drop();
       filament_drop();
       printers_close();
       home_close();
@@ -914,9 +518,8 @@ void ui_update(const Snapshot &incoming)
       shownRoster = latestRoster.seq;
       ui_session.shownSeq = s.seq;
     } else if (unread) {
-      drop_message();
-      drop_calibration();
-      tasks_drop();
+      ui_message_drop();
+          tasks_drop();
       panel_hide();
       ui_show(mainBox, false);
       filament_draw(s, latestRoster);

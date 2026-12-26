@@ -1,12 +1,12 @@
 // One maintenance task on a screen of its own, in front of the list (maintenance_screen.cpp), which owns
 // when it is drawn and taken away.
 #pragma once
+#include "ui/components/icon_ring.h"
 #include "ui/ui_internal.h"
 
 // How urgent a task is, as the list and its own screen both show it.
 struct TaskLook {
-  const lv_image_dsc_t *icon, *bigIcon;
-  uint32_t ring, ground, ink;
+  RingLook small, big;
 };
 const TaskLook &task_look(const Task &t);
 

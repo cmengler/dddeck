@@ -13,6 +13,8 @@
 #include "platform/settings.h"
 #include "features/setup/setup_web.h"
 #include "app/ui_app.h"
+#include "ui/message_screen.h"
+#include "ui/panel.h"
 #include "platform/version.h"
 #include "bambuddy/service.h"
 

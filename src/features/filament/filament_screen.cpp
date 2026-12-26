@@ -2,21 +2,27 @@
 // Opened by the spool in the status screen's header. A tap on a slot opens the Assign screen for
 // it, and Back there comes here again. Made again for every draw, as the lists to pick from are.
 #include "ui/icons.h"
-#include "app/ui_app.h"
+#include "ui/panel.h"
 #include "features/filament/assign_screen.h"
 #include "ui/ui_internal.h"
 #include "ui/parts.h"
 #include "features/filament/filament_text.h"
 #include "bambuddy/command_rules.h"
 #include "ui/format.h"
+#include "ui/components/card.h"
+#include "ui/components/header.h"
+#include "ui/components/icon_button.h"
+#include "ui/components/pager.h"
+#include "ui/components/swatch.h"
 
 #include <Arduino.h>
 
 static const uint32_t IDLE_MS = 60000; // then back to the status screen by itself
 static const int ROW_GAP = 4, ROW_H = (BODY_H - (PRINTER_PAGE - 1) * ROW_GAP) / PRINTER_PAGE;
 
-static lv_obj_t *box, *spoolImg;
-static UiButton btnOpen, btnBack, btnPage[2];
+static lv_obj_t *box;
+static UiButton btnOpen, btnBack;
+static Pager pager;
 static bool showing = false;
 static int printerId = 0; // whose slots these are
 static int page = 0;
@@ -67,26 +73,7 @@ void filament_reopen(int selected)
 
 void filament_create(lv_obj_t *header)
 {
-  // The spool: opens the filament screen. Small, so it takes taps from a little around it too.
-  ui_button_create(btnOpen, header, open_fire);
-  lv_obj_set_size(btnOpen.btn, print_px(40), print_px(40));
-  lv_obj_set_ext_click_area(btnOpen.btn, px(HEADER_ICON_REACH));
-  lv_obj_add_flag(btnOpen.label, LV_OBJ_FLAG_HIDDEN); // an icon instead of words
-  spoolImg = ui_icon(btnOpen.btn, &icon_spool, C_TEXT);
-  lv_obj_center(spoolImg);
-  lv_obj_add_flag(btnOpen.btn, LV_OBJ_FLAG_HIDDEN);
-  filament_print_chrome();
-}
-
-void filament_print_chrome()
-{
-  if (!btnOpen.btn) return;
-  lv_obj_set_size(btnOpen.btn, print_px(40), print_px(40));
-  lv_obj_set_style_radius(btnOpen.btn, print_px(10), 0);
-  lv_obj_set_style_bg_color(btnOpen.btn, lv_color_hex(C_PRINT_CARD), 0);
-  lv_obj_set_style_border_width(btnOpen.btn, print_px(2), 0);
-  lv_obj_set_style_border_color(btnOpen.btn, lv_color_hex(C_PRINT_LINE), 0);
-  lv_obj_center(spoolImg);
+  make_header_icon(btnOpen, header, &icon_spool, open_fire); // opens the filament screen
 }
 
 bool filament_showing() { return showing; }
@@ -119,38 +106,32 @@ static void draw_row(lv_obj_t *b, int i, const Snapshot &s, const Slot &slot)
   SlotRow v;
   resolve_slot_row(s, slot, v);
   const bool live = v.live && ui_can_write();
-  lv_obj_t *r = card(b, 0, i * (ROW_H + ROW_GAP), LIST_W, ROW_H, false);
-  lv_obj_set_style_radius(r, print_px(10), 0);
-  lv_obj_set_style_pad_hor(r, print_px(8), 0);
-  in_a_row(r, 8);
-  lv_obj_set_width(text(r, 700, 13, C_PRINT_DIM, v.slot), print_px(36));
+  lv_obj_t *r = list_row(b, 0, i * (ROW_H + ROW_GAP), LIST_W, ROW_H, 8, 8);
+  lv_obj_set_width(text(r, Text::CellTitle, C_PRINT_DIM, v.slot), print_px(36));
   if (v.swatch) spool_swatch(r, v.rgb);
   else part(r, 0, 0, 28, 28); // nothing there; the words still line up
   lv_obj_t *names = column(r, 0);
-  text(names, 700, 14, v.dim ? C_PRINT_DIM : C_TEXT, v.line1, true);
-  text(names, 400, 11, C_PRINT_DIM, v.line2, true);
+  text(names, Text::RowTitle, v.dim ? C_PRINT_DIM : C_TEXT, v.line1, true);
+  text(names, Text::Caption, C_PRINT_DIM, v.line2, true);
   lv_obj_t *pill = part(r, 0, 0, 66, 26);
   paint(pill, v.assigned || !live ? C_PRINT_CARD : C_PICKED, !live ? C_PRINT_TRACK : v.assigned ? C_PRINT_QUIET : C_PRINT_TEAL, 13);
-  lv_obj_center(text(pill, 600, 12, !live ? C_PRINT_OFF : v.assigned ? C_PRINT_QUIET_TEXT : C_PRINT_TEAL, v.assigned ? "Change" : "Assign"));
+  lv_obj_center(text(pill, Text::LabelSmall, !live ? C_PRINT_OFF : v.assigned ? C_PRINT_QUIET_TEXT : C_PRINT_TEAL, v.assigned ? "Change" : "Assign"));
   if (live) on_tap(r, row_tap, slot_code(slot.ams, slot.tray));
 }
 
 void filament_draw(const Snapshot &s, const Roster &r)
 {
   if (box) lv_obj_delete(box);
-  box = ui_box(lv_screen_active());
-  lv_obj_set_style_bg_color(box, lv_color_hex(C_PRINT_BG), 0);
+  box = make_screen();
   const bool unread = filament_waiting(s);
 
   char sub[64] = "";
   if (!unread) filament_subtitle(sub, sizeof(sub), s);
   for (int i = 0; unread && i < r.count; i++)
     if (r.printers[i].id == printerId) snprintf(sub, sizeof(sub), "%s", r.printers[i].name);
-  make_symbol(btnBack, box, LV_SYMBOL_LEFT, back_fire, 0, PAD, PAD, 44, HEAD_H);
-  lv_obj_t *names = part(box, PAD + 52, PAD + 2, INNER_W - 52, HEAD_H - 2);
-  lv_obj_set_flex_flow(names, LV_FLEX_FLOW_COLUMN);
-  text(names, 700, 17, C_TEXT, "Filament", true);
-  text(names, 400, 11, C_PRINT_DIM, sub, true);
+  HeaderProps head = header_props("Filament", back_fire);
+  head.sub = sub;
+  make_header(box, btnBack, head);
 
   lv_obj_t *b = part(box, PAD, TOP, INNER_W, BODY_H);
   if (unread || !s.slotCount) { // the page is kept for when they are there
@@ -160,7 +141,8 @@ void filament_draw(const Snapshot &s, const Roster &r)
   const PrinterWindow w = printer_window(s.slotCount, page); // four rows to a page here too
   page = w.page;
   for (int i = 0; i < w.count; i++) draw_row(b, i, s, s.slots[w.first + i]);
-  page_rail(btnPage, b, page_fire, w.page, w.pages);
+  make_pager(pager, b, page_fire);
+  draw_pager(pager, w.page, w.pages);
 }
 
 // The spool is offered only for a printer that has somewhere to put one.

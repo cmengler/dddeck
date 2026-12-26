@@ -15,7 +15,7 @@
 #include "features/setup/messages.h"
 #include "platform/settings.h"
 #include "features/setup/setup_page.h"
-#include "app/ui_app.h"
+#include "ui/message_screen.h"
 #include "platform/version.h"
 
 static const uint32_t IDLE_MS = 10 * 60 * 1000; // a panel that was set up already goes back to work

@@ -4,24 +4,28 @@
 #include "features/status/panel_screen.h"
 #include "ui/fonts.h"
 #include "ui/icons.h"
+#include "ui/components/header.h"
+#include "ui/components/progress_bar.h"
+#include "ui/components/temperature_row.h"
+#include "ui/parts.h"
 #include "ui/ui_internal.h"
 #include "bambuddy/command_rules.h"
 #include "features/status/status_view.h"
 #include "ui/button_kind.h"
 #include "ui/format.h"
+#include "ui/components/button.h"
 
 #include <cstdio>
 #include <cstring>
 
-static const int PAD = 8, GAP = 6, HEADER = 40, BTN_H = 48;
-static const int BODY_Y = PAD + HEADER + GAP;
-static const int BODY_H = 272 - BODY_Y - GAP - BTN_H - PAD;
-static const int CARD_H = 114, TEMP_H = 36, kQueueH = 28, kSideW = 168;
-static const int INNER_W = 480 - 2 * PAD;
+static const int GAP = 6;
+static const int BODY_Y = PAD + HEAD_H + GAP;
+static const int VIEW_H = 272 - BODY_Y - GAP - BUTTON_H - PAD; // between the header and the buttons
+static const int CARD_H = 114, kQueueH = 28, kSideW = 168;
 
 static lv_obj_t *root, *card, *lblHead, *lblSub, *lblEst, *lblJob;
 static lv_obj_t *progTop, *lblProgState, *pctRow, *lblPct, *lblPctSign, *bar, *progFoot, *lblLeft, *lblLayers;
-static lv_obj_t *tempRow, *tempCard[3], *lblTempName[3], *lblTempVal[3];
+static TemperatureRow temps;
 static lv_obj_t *queueBox, *queueRow[3], *lblQName[3], *lblQTime[3];
 static lv_obj_t *sideBox, *lblSideTitle, *lblSideBody, *imgSide;
 static lv_obj_t *errBox, *imgErr, *lblErrTitle, *lblErrBody, *lblErrJob, *lblErrCount;
@@ -41,13 +45,11 @@ static int shownArchive = 0, shownRun = 0;
 static ViewOptions *panelOptions = nullptr;
 
 static char lastHead[72], lastSub[96], lastEst[32], lastJob[64], lastPct[8], lastLeft[24], lastLayers[24];
-static char lastTemp[3][8], lastQName[3][64], lastQTime[3][16];
+static char lastQName[3][64], lastQTime[3][16];
 static char lastSideTitle[48], lastSideBody[96], lastErrTitle[48], lastErrBody[96], lastErrJob[64], lastErrCount[32];
 static char lastFullTitle[24], lastFullBody[96];
 static int lastPctVal = -1;
 static bool haveLast = false;
-
-static int rounded_deg(float f) { return (int)(f < 0 ? f - 0.5f : f + 0.5f); }
 
 static lv_obj_t *make_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color)
 {
@@ -56,15 +58,6 @@ static lv_obj_t *make_label(lv_obj_t *parent, const lv_font_t *font, uint32_t co
   lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
   lv_label_set_text(l, "");
   return l;
-}
-
-static void paint_card(lv_obj_t *o, int radius)
-{
-  lv_obj_set_style_bg_color(o, lv_color_hex(C_PRINT_CARD), 0);
-  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(o, print_px(radius), 0);
-  lv_obj_set_style_border_width(o, print_px(2), 0);
-  lv_obj_set_style_border_color(o, lv_color_hex(C_PRINT_LINE), 0);
 }
 
 static void set_text(lv_obj_t *lbl, char *cache, size_t cacheSize, const char *text)
@@ -144,48 +137,6 @@ static void cycle_tap(lv_event_t *)
 }
 #endif
 
-void ui_outline_button(UiButton &b, uint32_t border, uint32_t text, const lv_font_t *font)
-{
-  lv_obj_set_style_bg_opa(b.btn, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(b.btn, print_px(2), 0);
-  lv_obj_set_style_border_color(b.btn, lv_color_hex(border), 0);
-  lv_obj_set_style_text_color(b.label, lv_color_hex(text), 0);
-  lv_obj_set_style_text_font(b.label, font, 0);
-  lv_obj_set_style_radius(b.btn, print_px(10), 0);
-  if (b.fill) lv_obj_set_style_radius(b.fill, print_px(10), 0);
-}
-
-void ui_fill_button(UiButton &b, uint32_t fill, uint32_t text, const lv_font_t *font)
-{
-  lv_obj_set_style_bg_opa(b.btn, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(b.btn, lv_color_hex(fill), 0);
-  lv_obj_set_style_border_width(b.btn, print_px(2), 0);
-  lv_obj_set_style_border_color(b.btn, lv_color_hex(fill), 0);
-  lv_obj_set_style_text_color(b.label, lv_color_hex(text), 0);
-  lv_obj_set_style_text_font(b.label, font, 0);
-  lv_obj_set_style_radius(b.btn, print_px(10), 0);
-  if (b.fill) lv_obj_set_style_radius(b.fill, print_px(10), 0);
-}
-
-void ui_place_icon(UiButton &b, lv_obj_t *icon, const lv_image_dsc_t *glyph, uint32_t color)
-{
-  if (!glyph) {
-    ui_show(icon, false);
-    lv_obj_center(b.label);
-    return;
-  }
-  lv_image_set_src(icon, glyph);
-  lv_obj_set_style_image_recolor(icon, lv_color_hex(color), 0);
-  ui_show(icon, true);
-  lv_obj_update_layout(b.btn);
-  int gap = print_px(8);
-  int total = lv_obj_get_width(icon) + gap + lv_obj_get_width(b.label);
-  int x = (lv_obj_get_width(b.btn) - total) / 2;
-  if (x < print_px(8)) x = print_px(8);
-  lv_obj_align(icon, LV_ALIGN_LEFT_MID, x, 0);
-  lv_obj_align(b.label, LV_ALIGN_LEFT_MID, x + lv_obj_get_width(icon) + gap, 0);
-}
-
 void panel_create(lv_obj_t *mainBox)
 {
   if (built) return;
@@ -193,23 +144,23 @@ void panel_create(lv_obj_t *mainBox)
 
   root = ui_plain(mainBox);
   lv_obj_set_pos(root, print_px(PAD), print_px(BODY_Y));
-  lv_obj_set_size(root, print_px(INNER_W), print_px(BODY_H));
+  lv_obj_set_size(root, print_px(INNER_W), print_px(VIEW_H));
 
   card = ui_plain(root);
   lv_obj_set_pos(card, 0, 0);
   lv_obj_set_size(card, lv_pct(100), print_px(CARD_H));
-  paint_card(card, 12);
+  paint(card, C_PRINT_CARD, C_PRINT_LINE, CARD_R);
   lv_obj_set_style_pad_hor(card, print_px(12), 0);
   lv_obj_set_style_pad_ver(card, print_px(10), 0);
   lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(card, print_px(4), 0);
 
-  lblHead = make_label(card, sora_font(700, 22), C_PRINT_TEAL);
-  lblSub = make_label(card, sora_font(400, 14), C_PRINT_DIM);
+  lblHead = make_label(card, font_of(Text::Headline), C_PRINT_TEAL);
+  lblSub = make_label(card, font_of(Text::Body), C_PRINT_DIM);
   lv_obj_set_width(lblSub, lv_pct(100));
   lv_label_set_long_mode(lblSub, LV_LABEL_LONG_DOT);
-  lblEst = make_label(card, sora_font(600, 14), C_TEXT);
-  lblJob = make_label(card, sora_font(400, 11), C_PRINT_DIM);
+  lblEst = make_label(card, font_of(Text::Value), C_TEXT);
+  lblJob = make_label(card, font_of(Text::Caption), C_PRINT_DIM);
   lv_obj_set_width(lblJob, lv_pct(100));
   lv_label_set_long_mode(lblJob, LV_LABEL_LONG_DOT);
 
@@ -217,32 +168,25 @@ void panel_create(lv_obj_t *mainBox)
   lv_obj_set_size(progTop, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(progTop, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(progTop, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lblProgState = make_label(progTop, sora_font(700, 22), C_PRINT_BLUE);
+  lblProgState = make_label(progTop, font_of(Text::Headline), C_PRINT_BLUE);
   pctRow = ui_plain(progTop);
   lv_obj_set_size(pctRow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(pctRow, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(pctRow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lblPct = make_label(pctRow, sora_font(700, 34), C_TEXT);
-  lblPctSign = make_label(pctRow, sora_font(600, 11), C_PRINT_DIM);
+  lblPct = make_label(pctRow, font_of(Text::Percent), C_TEXT);
+  lblPctSign = make_label(pctRow, font_of(Text::LabelTiny), C_PRINT_DIM);
   lv_label_set_text(lblPctSign, "%");
-  lv_obj_set_style_translate_y(lblPctSign, sora_font(600, 11)->base_line - sora_font(700, 34)->base_line, 0);
+  lv_obj_set_style_translate_y(lblPctSign, font_of(Text::LabelTiny)->base_line - font_of(Text::Percent)->base_line, 0);
 
-  bar = lv_bar_create(card);
-  lv_obj_set_width(bar, lv_pct(100));
-  lv_obj_set_height(bar, print_px(7));
-  lv_bar_set_range(bar, 0, 100);
-  lv_obj_set_style_bg_color(bar, lv_color_hex(C_PRINT_TRACK), LV_PART_MAIN);
-  lv_obj_set_style_radius(bar, print_px(4), LV_PART_MAIN);
-  lv_obj_set_style_radius(bar, print_px(4), LV_PART_INDICATOR);
-  lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+  bar = progress_bar(card);
 
   progFoot = ui_plain(card);
   lv_obj_set_width(progFoot, lv_pct(100));
   lv_obj_set_height(progFoot, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(progFoot, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(progFoot, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lblLeft = make_label(progFoot, sora_font(600, 14), C_TEXT);
-  lblLayers = make_label(progFoot, sora_font(400, 11), C_PRINT_DIM);
+  lblLeft = make_label(progFoot, font_of(Text::Value), C_TEXT);
+  lblLayers = make_label(progFoot, font_of(Text::Caption), C_PRINT_DIM);
 
   queueBox = ui_plain(card);
   lv_obj_set_width(queueBox, lv_pct(100));
@@ -258,11 +202,11 @@ void panel_create(lv_obj_t *mainBox)
     lv_obj_set_style_pad_hor(queueRow[i], print_px(10), 0);
     lv_obj_set_flex_flow(queueRow[i], LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(queueRow[i], LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lblQName[i] = make_label(queueRow[i], sora_font(600, 13), C_TEXT);
+    lblQName[i] = make_label(queueRow[i], font_of(Text::Label), C_TEXT);
     lv_obj_set_flex_grow(lblQName[i], 1);
     lv_obj_set_style_min_width(lblQName[i], 0, 0);
     lv_label_set_long_mode(lblQName[i], LV_LABEL_LONG_DOT);
-    lblQTime[i] = make_label(queueRow[i], sora_font(600, 12), C_PRINT_DIM);
+    lblQTime[i] = make_label(queueRow[i], font_of(Text::LabelSmall), C_PRINT_DIM);
   }
 
   offRow = ui_plain(card);
@@ -282,8 +226,8 @@ void panel_create(lv_obj_t *mainBox)
   lv_obj_set_height(offText, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(offText, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(offText, print_px(4), 0);
-  lblOffHead = make_label(offText, sora_font(700, 22), C_PRINT_WAIT);
-  lblOffSub = make_label(offText, sora_font(400, 14), C_PRINT_DIM);
+  lblOffHead = make_label(offText, font_of(Text::Headline), C_PRINT_WAIT);
+  lblOffSub = make_label(offText, font_of(Text::Body), C_PRINT_DIM);
   lv_obj_set_width(lblOffSub, lv_pct(100));
   lv_label_set_long_mode(lblOffSub, LV_LABEL_LONG_DOT);
 
@@ -296,38 +240,22 @@ void panel_create(lv_obj_t *mainBox)
   imgSide = ui_icon(sideBox, &icon_warn, C_PRINT_ERR_TITLE);
   lv_image_set_scale(imgSide, 160);
   lv_obj_set_pos(imgSide, 0, 0);
-  lblSideTitle = make_label(sideBox, sora_font(700, 13), C_PRINT_ERR_TITLE);
+  lblSideTitle = make_label(sideBox, font_of(Text::CellTitle), C_PRINT_ERR_TITLE);
   lv_obj_set_pos(lblSideTitle, print_px(22), print_px(1));
   lv_obj_set_width(lblSideTitle, print_px(kSideW - 44));
   lv_label_set_long_mode(lblSideTitle, LV_LABEL_LONG_DOT);
-  lblSideBody = make_label(sideBox, sora_font(400, 13), C_PRINT_ERR_TITLE);
+  lblSideBody = make_label(sideBox, font_of(Text::BodySmall), C_PRINT_ERR_TITLE);
   lv_obj_set_pos(lblSideBody, 0, print_px(26));
   lv_obj_set_width(lblSideBody, print_px(kSideW - 24));
   lv_label_set_long_mode(lblSideBody, LV_LABEL_LONG_WRAP);
   lv_obj_set_height(lblSideBody, print_px(68));
 
-  tempRow = ui_plain(root);
-  lv_obj_set_pos(tempRow, 0, print_px(CARD_H + GAP));
-  lv_obj_set_size(tempRow, lv_pct(100), print_px(TEMP_H));
-  lv_obj_set_flex_flow(tempRow, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(tempRow, print_px(6), 0);
-  const char *names[3] = {"Nozzle", "Bed", "Chamber"};
-  for (int i = 0; i < 3; i++) {
-    tempCard[i] = ui_plain(tempRow);
-    lv_obj_set_flex_grow(tempCard[i], 1);
-    lv_obj_set_height(tempCard[i], lv_pct(100));
-    lv_obj_set_flex_flow(tempCard[i], LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(tempCard[i], LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_hor(tempCard[i], print_px(10), 0);
-    paint_card(tempCard[i], 10);
-    lblTempName[i] = make_label(tempCard[i], sora_font(400, 11), C_PRINT_DIM);
-    lv_label_set_text(lblTempName[i], names[i]);
-    lblTempVal[i] = make_label(tempCard[i], sora_font(700, 14), C_TEXT);
-  }
+  make_temperatures(temps, root);
+  lv_obj_set_y(temps.box, print_px(CARD_H + GAP));
 
   errBox = ui_plain(root);
   lv_obj_set_pos(errBox, 0, 0);
-  lv_obj_set_size(errBox, lv_pct(100), print_px(BODY_H));
+  lv_obj_set_size(errBox, lv_pct(100), print_px(VIEW_H));
   lv_obj_set_style_bg_color(errBox, lv_color_hex(C_PRINT_ERR_BG), 0);
   lv_obj_set_style_bg_opa(errBox, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(errBox, print_px(12), 0);
@@ -338,25 +266,25 @@ void panel_create(lv_obj_t *mainBox)
   lv_obj_add_event_cb(errBox, error_tap, LV_EVENT_CLICKED, nullptr);
   imgErr = ui_icon(errBox, &icon_warn, C_PRINT_ERR_TITLE);
   lv_obj_set_pos(imgErr, 0, 0);
-  lblErrTitle = make_label(errBox, sora_font(700, 17), C_PRINT_ERR_TITLE);
+  lblErrTitle = make_label(errBox, font_of(Text::Title), C_PRINT_ERR_TITLE);
   lv_obj_set_pos(lblErrTitle, print_px(40), print_px(4));
   lv_obj_set_width(lblErrTitle, print_px(INNER_W - 68));
   lv_label_set_long_mode(lblErrTitle, LV_LABEL_LONG_DOT);
-  lblErrBody = make_label(errBox, sora_font(400, 13), C_PRINT_ERR_TITLE);
+  lblErrBody = make_label(errBox, font_of(Text::BodySmall), C_PRINT_ERR_TITLE);
   lv_obj_set_pos(lblErrBody, print_px(40), print_px(32));
   lv_obj_set_width(lblErrBody, print_px(INNER_W - 68));
   lv_label_set_long_mode(lblErrBody, LV_LABEL_LONG_WRAP);
   lv_obj_set_height(lblErrBody, print_px(72));
-  lblErrJob = make_label(errBox, sora_font(400, 12), C_PRINT_JOB_DIM);
+  lblErrJob = make_label(errBox, font_of(Text::Hint), C_PRINT_JOB_DIM);
   lv_obj_align(lblErrJob, LV_ALIGN_BOTTOM_LEFT, 0, 0);
   lv_obj_set_width(lblErrJob, print_px(240));
   lv_label_set_long_mode(lblErrJob, LV_LABEL_LONG_DOT);
-  lblErrCount = make_label(errBox, sora_font(400, 12), C_PRINT_DIM);
+  lblErrCount = make_label(errBox, font_of(Text::Hint), C_PRINT_DIM);
   lv_obj_align(lblErrCount, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
 
   btnRow = ui_plain(mainBox);
-  lv_obj_set_pos(btnRow, print_px(PAD), print_px(272 - PAD - BTN_H));
-  lv_obj_set_size(btnRow, print_px(INNER_W), print_px(BTN_H));
+  lv_obj_set_pos(btnRow, print_px(PAD), print_px(272 - PAD - BUTTON_H));
+  lv_obj_set_size(btnRow, print_px(INNER_W), print_px(BUTTON_H));
   lv_obj_set_flex_flow(btnRow, LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(btnRow, print_px(8), 0);
   lv_obj_set_flex_align(btnRow, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -370,8 +298,8 @@ void panel_create(lv_obj_t *mainBox)
   }
 
   verdictRow = ui_plain(mainBox);
-  lv_obj_set_pos(verdictRow, print_px(PAD), print_px(272 - PAD - BTN_H));
-  lv_obj_set_size(verdictRow, print_px(INNER_W), print_px(BTN_H));
+  lv_obj_set_pos(verdictRow, print_px(PAD), print_px(272 - PAD - BUTTON_H));
+  lv_obj_set_size(verdictRow, print_px(INNER_W), print_px(BUTTON_H));
   lv_obj_set_flex_flow(verdictRow, LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(verdictRow, print_px(8), 0);
   ui_button_create(btnGood, verdictRow, verdict_fire, 1);
@@ -389,8 +317,7 @@ void panel_create(lv_obj_t *mainBox)
   lv_obj_center(ui_icon(btnBad.btn, &icon_thumb_down_sm, C_PRINT_FAIL));
   ui_button_set(btnSkip, "Skip", Kind::Quiet, false);
 
-  fullBox = ui_box(lv_screen_active());
-  lv_obj_set_style_bg_color(fullBox, lv_color_hex(C_PRINT_BG), 0);
+  fullBox = make_screen();
   fullCircle = ui_plain(fullBox);
   lv_obj_set_size(fullCircle, print_px(52), print_px(52));
   lv_obj_set_style_radius(fullCircle, LV_RADIUS_CIRCLE, 0);
@@ -399,16 +326,16 @@ void panel_create(lv_obj_t *mainBox)
   lv_obj_align(fullCircle, LV_ALIGN_TOP_MID, 0, print_px(48));
   imgFull = ui_icon(fullCircle, &icon_wifi_off, C_PRINT_WAIT);
   lv_obj_center(imgFull);
-  lblFullTitle = make_label(fullBox, sora_font(700, 28), C_TEXT);
+  lblFullTitle = make_label(fullBox, font_of(Text::Statement), C_TEXT);
   lv_obj_align(lblFullTitle, LV_ALIGN_TOP_MID, 0, print_px(112));
-  lblFullBody = make_label(fullBox, sora_font(400, 14), C_PRINT_DIM);
+  lblFullBody = make_label(fullBox, font_of(Text::Body), C_PRINT_DIM);
   lv_obj_set_width(lblFullBody, print_px(380));
   lv_obj_set_style_text_align(lblFullBody, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(lblFullBody, LV_LABEL_LONG_WRAP);
   lv_obj_set_height(lblFullBody, print_px(40));
   lv_obj_align(lblFullBody, LV_ALIGN_TOP_MID, 0, print_px(150));
   ui_button_create(btnSettings, fullBox, settings_fire, 1);
-  lv_obj_set_size(btnSettings.btn, print_px(220), print_px(BTN_H));
+  lv_obj_set_size(btnSettings.btn, print_px(220), print_px(BUTTON_H));
   lv_obj_align(btnSettings.btn, LV_ALIGN_BOTTOM_RIGHT, print_px(-PAD), print_px(-PAD));
   ui_button_set(btnSettings, "Open settings", Kind::Neutral, true);
   imgSettings = ui_icon(btnSettings.btn, &icon_hold, C_PRINT_BTN_TEXT);
@@ -446,16 +373,16 @@ static void style_action(UiButton &b, lv_obj_t *icon, const Action &a, bool lock
 
   uint32_t text = C_TEXT;
   if (a.kind == Kind::Stop) {
-    ui_outline_button(b, C_PRINT_STOP, C_PRINT_STOP_TEXT, sora_font(600, 15));
+    ui_outline_button(b, C_PRINT_STOP, C_PRINT_STOP_TEXT, Text::ButtonSmall);
     text = C_PRINT_STOP_TEXT;
   } else if (a.kind == Kind::Quiet) {
-    ui_outline_button(b, C_PRINT_QUIET, C_PRINT_QUIET_TEXT, sora_font(600, 17));
+    ui_outline_button(b, C_PRINT_QUIET, C_PRINT_QUIET_TEXT, Text::Button);
     text = C_PRINT_QUIET_TEXT;
   } else if (single) {
-    ui_outline_button(b, C_PRINT_PAUSE, C_PRINT_BTN_TEXT, sora_font(600, 17));
+    ui_outline_button(b, C_PRINT_PAUSE, C_PRINT_BTN_TEXT, Text::Button);
     text = C_PRINT_BTN_TEXT;
   } else {
-    ui_fill_button(b, C_PRINT_PAUSE, C_TEXT, sora_font(600, 17));
+    ui_fill_button(b, C_PRINT_PAUSE, C_TEXT, Text::Button);
   }
 
   const lv_image_dsc_t *glyph = nullptr;
@@ -464,16 +391,6 @@ static void style_action(UiButton &b, lv_obj_t *icon, const Action &a, bool lock
   else if (!under && a.hold) glyph = &icon_hold;
   ui_place_icon(b, icon, glyph, text);
   lv_obj_set_style_opa(b.btn, locked ? LV_OPA_40 : LV_OPA_COVER, 0);
-}
-
-static void draw_temps(const Snapshot &s)
-{
-  const float vals[3] = {s.nozzle, s.bed, s.chamber};
-  char buf[8];
-  for (int i = 0; i < 3; i++) {
-    snprintf(buf, sizeof(buf), "%d\xC2\xB0", rounded_deg(vals[i]));
-    set_text(lblTempVal[i], lastTemp[i], sizeof(lastTemp[i]), buf);
-  }
 }
 
 static void fill_queue(const Snapshot &s, int maxRows, bool readyOutline)
@@ -555,7 +472,7 @@ void panel_draw(PanelView v, const Snapshot &s)
     lv_image_set_src(imgFull, v == PanelView::CheckSettings ? &icon_sliders : &icon_wifi_off);
     ui_button_set(btnSettings, "Open settings", Kind::Neutral, true);
     ui_button_enable(btnSettings, true);
-    ui_outline_button(btnSettings, C_PRINT_PAUSE, C_PRINT_BTN_TEXT, sora_font(600, 17));
+    ui_outline_button(btnSettings, C_PRINT_PAUSE, C_PRINT_BTN_TEXT, Text::Button);
     ui_place_icon(btnSettings, imgSettings, &icon_hold, C_PRINT_BTN_TEXT);
     haveLast = true;
     return;
@@ -563,10 +480,10 @@ void panel_draw(PanelView v, const Snapshot &s)
 
   ui_show(errBox, v == PanelView::Error);
   ui_show(card, v != PanelView::Error);
-  bool temps = v == PanelView::Heating || v == PanelView::Starting || v == PanelView::PrintingError ||
+  bool hot = v == PanelView::Heating || v == PanelView::Starting || v == PanelView::PrintingError ||
                v == PanelView::Paused || v == PanelView::PausedNoAnswer;
-  ui_show(tempRow, temps);
-  if (temps) draw_temps(s);
+  ui_show(temps.box, hot);
+  if (hot) draw_temperatures(temps, s);
 
   Face f;
   pick_panel_face(v, s, f);
@@ -636,17 +553,17 @@ void panel_draw(PanelView v, const Snapshot &s)
     if (s.errorCount > 1) lv_obj_add_flag(errBox, LV_OBJ_FLAG_CLICKABLE);
     else lv_obj_remove_flag(errBox, LV_OBJ_FLAG_CLICKABLE);
   } else if (v == PanelView::PrinterOffline) {
-    layout_message(BODY_H, 0);
+    layout_message(VIEW_H, 0);
     ui_show(lblHead, false);
     ui_show(offRow, true);
     set_text(lblOffHead, lastHead, sizeof(lastHead), f.headline);
     set_text(lblOffSub, lastSub, sizeof(lastSub), f.sub);
   } else {
-    int cardH = BODY_H, y = 0;
+    int cardH = VIEW_H, y = 0;
     if (v == PanelView::Heating || v == PanelView::Starting) cardH = CARD_H;
     if (v == PanelView::Verdict) {
       cardH = CARD_H;
-      y = (BODY_H - CARD_H) / 2;
+      y = (VIEW_H - CARD_H) / 2;
     }
     layout_message(cardH, y);
     lv_obj_set_style_text_color(lblHead, lv_color_hex(head_color(v)), 0);
@@ -676,9 +593,9 @@ void panel_draw(PanelView v, const Snapshot &s)
     ui_button_enable(btnGood, !locked && ui_can_write());
     ui_button_enable(btnBad, !locked && ui_can_write());
     ui_button_enable(btnSkip, true);
-    ui_outline_button(btnGood, C_PRINT_OK, C_PRINT_OK, sora_font(600, 17));
-    ui_outline_button(btnBad, C_PRINT_STOP, C_PRINT_FAIL, sora_font(600, 17));
-    ui_outline_button(btnSkip, C_PRINT_QUIET, C_PRINT_QUIET_TEXT, sora_font(600, 17));
+    ui_outline_button(btnGood, C_PRINT_OK, C_PRINT_OK, Text::Button);
+    ui_outline_button(btnBad, C_PRINT_STOP, C_PRINT_FAIL, Text::Button);
+    ui_outline_button(btnSkip, C_PRINT_QUIET, C_PRINT_QUIET_TEXT, Text::Button);
     lv_obj_set_style_opa(btnGood.btn, locked ? LV_OPA_40 : LV_OPA_COVER, 0);
     lv_obj_set_style_opa(btnBad.btn, locked ? LV_OPA_40 : LV_OPA_COVER, 0);
   } else {

@@ -1,6 +1,10 @@
-#include "ui/ui_internal.h"
-#include "ui/button_kind.h"
+#include "ui/button.h"
+#include "ui/backlight.h"
+#include "ui/metrics.h"
+#include "ui/theme.h"
+#include "ui/widgets.h"
 
+#include <Arduino.h>
 #include <cstdio>
 
 static int line_height(const lv_font_t *f) { return lv_font_get_line_height(f); }

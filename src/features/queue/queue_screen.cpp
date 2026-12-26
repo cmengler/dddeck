@@ -1,7 +1,7 @@
-// 480x272 Queue screen. Shared behaviour stays in ui/core and ui/logic.
+// 480x272 Queue screen.
 // Every printer's queue: the list, one job with what can be done to it, and the question before
 // a job is removed. Made when it is opened and taken away when it closes, as the printer list is.
-#include "app/ui_app.h"
+#include "ui/panel.h"
 #include "ui/fonts.h"
 #include "ui/icons.h"
 #include "features/home/home_screen.h"
@@ -11,6 +11,14 @@
 #include "bambuddy/service.h"
 #include "ui/button_kind.h"
 #include "ui/format.h"
+#include "ui/components/button.h"
+#include "ui/components/card.h"
+#include "ui/components/header.h"
+#include "ui/components/icon_button.h"
+#include "ui/components/icon_ring.h"
+#include "ui/components/pager.h"
+#include "ui/components/pill.h"
+#include "ui/components/swatch.h"
 
 #include <Arduino.h>
 #include <cstdio>
@@ -54,13 +62,12 @@ static void draw_pill(lv_obj_t *o, lv_obj_t *label, const QueueItem &q)
 {
   static const struct {
     uint32_t bg, text;
-  } look[] = {{0x0F1D33, 0x4C9AFF}, {0x12262A, C_PRINT_TEAL}, {C_PRINT_QUEUE, C_PRINT_WAIT}, {0x1C1733, 0xB39DFF},
+  } look[] = {{C_INFO_BG, C_INFO_TEXT}, {C_PICKED, C_PRINT_TEAL}, {C_PRINT_QUEUE, C_PRINT_WAIT}, {C_STAGED_BG, C_STAGED_TEXT},
               {C_PRINT_LOST_BG, C_PRINT_PAUSE_TEXT}}; // in the order of QueueKind
   char text[24];
   queue_pill(text, sizeof(text), q, *roster);
   say(label, text);
-  lv_obj_set_style_bg_color(o, lv_color_hex(look[(int)q.kind].bg), 0);
-  lv_obj_set_style_text_color(label, lv_color_hex(look[(int)q.kind].text), 0);
+  pill_look(o, label, look[(int)q.kind].bg, look[(int)q.kind].text);
 }
 
 // ---------------------------------------------------------------- moving about
@@ -167,11 +174,8 @@ static void build_list()
 {
   listPane = part(box, PAD, TOP, INNER_W, BODY_H);
   for (int i = 0; i < QUEUE_ROWS; i++) {
-    lv_obj_t *r = row[i] = part(listPane, 0, i * (ROW_H + ROW_GAP), LIST_W, ROW_H);
-    paint(r, C_PRINT_CARD, C_PRINT_LINE, 10);
-    lv_obj_set_style_pad_left(r, print_px(8), 0);
+    lv_obj_t *r = row[i] = list_row(listPane, 0, i * (ROW_H + ROW_GAP), LIST_W, ROW_H, 8, 8);
     lv_obj_set_style_pad_right(r, print_px(10), 0);
-    in_a_row(r, 8);
     lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(r, row_event, LV_EVENT_PRESSED, (void *)(intptr_t)i);
     lv_obj_add_event_cb(r, row_event, LV_EVENT_CLICKED, (void *)(intptr_t)i);
@@ -180,18 +184,13 @@ static void build_list()
     lv_obj_set_style_radius(badge, print_px(13), 0);
     lv_obj_set_style_bg_color(badge, lv_color_hex(C_PRINT_BG), 0);
     lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
-    lblPlace[i] = words(badge, 700, 12, C_PRINT_DIM);
+    lblPlace[i] = words(badge, Text::Mark, C_PRINT_DIM);
     lv_obj_set_width(lblPlace[i], LV_SIZE_CONTENT);
     lv_obj_center(lblPlace[i]);
 
-    lv_obj_t *text = ui_plain(r);
-    lv_obj_set_size(text, 0, LV_SIZE_CONTENT);
-    lv_obj_set_flex_grow(text, 1);
-    lv_obj_set_flex_flow(text, LV_FLEX_FLOW_COLUMN);
-    lblName[i] = words(text, 700, 14, C_TEXT);
-    lv_obj_set_width(lblName[i], lv_pct(100));
-    lblLine[i] = words(text, 400, 11, C_PRINT_DIM);
-    lv_obj_set_width(lblLine[i], lv_pct(100));
+    lv_obj_t *names = column(r, 0);
+    lblName[i] = text(names, Text::RowTitle, C_TEXT, "", true);
+    lblLine[i] = text(names, Text::Caption, C_PRINT_DIM, "", true);
     pill[i] = make_pill(r, lblPill[i]);
   }
 
@@ -203,7 +202,7 @@ static void build_list()
     lv_obj_set_style_radius(d, print_px(4), 0);
     lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
   }
-  lblPages = words(rail, 600, 13, C_PRINT_DIM);
+  lblPages = words(rail, Text::Label, C_PRINT_DIM);
   lv_obj_set_width(lblPages, LV_SIZE_CONTENT);
   lv_obj_center(lblPages);
 }
@@ -211,32 +210,27 @@ static void build_list()
 static void build_empty()
 {
   emptyPane = part(box, PAD, TOP, INNER_W, BODY_H);
-  lv_obj_t *o = build_statement(emptyPane, BODY_H, &icon_queue_sm, C_PRINT_CARD, C_PRINT_TRACK, C_PRINT_QUIET_TEXT, 8);
+  lv_obj_t *o = build_statement(emptyPane, BODY_H, {&icon_queue_sm, C_PRINT_CARD, C_PRINT_TRACK, C_PRINT_QUIET_TEXT}, 8);
   emptyRing = lv_obj_get_child(o, 0);
-  lblEmpty = middle(words(o, 700, 28, C_TEXT));
-  lblEmptyWhy = middle(words(o, 400, 14, C_PRINT_WAIT));
+  lblEmpty = middle(words(o, Text::Statement, C_TEXT));
+  lblEmptyWhy = middle(words(o, Text::Body, C_PRINT_WAIT));
 }
 
 static void build_job()
 {
   const int half = (INNER_W - 8) / 2, gridTop = 56, gridH = 47, last = BODY_H - 48;
   jobPane = part(box, PAD, TOP, INNER_W, BODY_H);
-  lv_obj_t *strip = part(jobPane, 0, 0, INNER_W, 50);
-  paint(strip, C_PRINT_CARD, C_PRINT_LINE, 12);
+  lv_obj_t *strip = card(jobPane, 0, 0, INNER_W, 50, false);
   lv_obj_set_style_pad_hor(strip, print_px(12), 0);
   in_a_row(strip, 10);
   jobPill = make_pill(strip, lblJobPill);
-  lblWhere = words(strip, 600, 13, C_TEXT);
+  lblWhere = words(strip, Text::Label, C_TEXT);
   lv_obj_set_flex_grow(lblWhere, 1);
   lv_obj_t *colours = ui_plain(strip);
   lv_obj_set_size(colours, LV_SIZE_CONTENT, print_px(14));
   in_a_row(colours, 4);
-  for (lv_obj_t *&c : colour) {
-    c = part(colours, 0, 0, 12, 12);
-    paint(c, 0, C_PRINT_OFF, 6); // the thin ring keeps black visible on the dark strip
-    lv_obj_set_style_border_width(c, 1, 0);
-  }
-  lblTime = words(strip, 700, 13, C_TEXT);
+  for (lv_obj_t *&c : colour) c = colour_dot(colours, 12, 0);
+  lblTime = words(strip, Text::CellTitle, C_TEXT);
   lv_obj_set_width(lblTime, LV_SIZE_CONTENT);
 
   make_button(btnEdit, jobPane, edit_fire, 0, 0, gridTop, half, gridH);
@@ -245,7 +239,7 @@ static void build_job()
   make_button(btnMoveDown, jobPane, move_fire, 1, half + 8, gridTop + gridH + 6, half, gridH);
 
   lblNote = lv_label_create(jobPane);
-  lv_obj_set_style_text_font(lblNote, sora_font(400, 11), 0);
+  lv_obj_set_style_text_font(lblNote, font_of(Text::Caption), 0);
   lv_obj_set_style_text_color(lblNote, lv_color_hex(C_PRINT_DIM), 0);
   lv_label_set_long_mode(lblNote, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(lblNote, print_px(INNER_W - 236 - 8 - 4));
@@ -257,30 +251,24 @@ static void build_remove()
 {
   const int half = (INNER_W - 8) / 2, top = 256 - 48;
   removePane = part(box, PAD, PAD, INNER_W, 256);
-  lv_obj_t *o = build_statement(removePane, top - 6, &icon_trash, C_PRINT_ERR_BG, C_PRINT_STOP, C_PRINT_STOP_TEXT, 6);
-  lv_label_set_text(middle(words(o, 700, 24, C_TEXT)), "Remove from queue?");
-  lblRemoveName = middle(words(o, 400, 14, C_PRINT_DIM));
-  lv_label_set_text(middle(words(o, 400, 13, C_PRINT_WAIT)), "The archive copy is kept.");
+  lv_obj_t *o = build_statement(removePane, top - 6, {&icon_trash, C_PRINT_ERR_BG, C_PRINT_STOP, C_PRINT_STOP_TEXT}, 6);
+  lv_label_set_text(middle(words(o, Text::Question, C_TEXT)), "Remove from queue?");
+  lblRemoveName = middle(words(o, Text::Body, C_PRINT_DIM));
+  lv_label_set_text(middle(words(o, Text::BodySmall, C_PRINT_WAIT)), "The archive copy is kept.");
   btnCancel = UiButton();
   ui_button_create(btnCancel, removePane, cancel_fire);
-  lv_obj_set_pos(btnCancel.btn, 0, print_px(top));
-  lv_obj_set_size(btnCancel.btn, print_px(half), print_px(48));
+  place_button(btnCancel, 0, top, half, 48);
   make_button(btnConfirm, removePane, remove_fire, 0, half + 8, top, half, 48);
 }
 
 static void build()
 {
   if (box) return;
-  box = ui_box(lv_screen_active());
-  lv_obj_set_style_bg_color(box, lv_color_hex(C_PRINT_BG), 0);
-  head = part(box, PAD, PAD, INNER_W, HEAD_H);
-  make_symbol(btnBack, head, LV_SYMBOL_LEFT, back_fire, 0, 0, 0, 44, HEAD_H);
-  lv_obj_t *names = part(head, 52, 2, INNER_W - 52, HEAD_H - 2);
-  lv_obj_set_flex_flow(names, LV_FLEX_FLOW_COLUMN);
-  lblTitle = words(names, 700, 17, C_TEXT);
-  lv_obj_set_width(lblTitle, lv_pct(100));
-  lblSub = words(names, 400, 11, C_PRINT_DIM);
-  lv_obj_set_width(lblSub, lv_pct(100));
+  box = make_screen();
+  const Header h = make_header(box, btnBack, header_props("", back_fire));
+  head = h.box;
+  lblTitle = h.title;
+  lblSub = h.sub;
   build_list();
   build_empty();
   build_job();
@@ -320,8 +308,8 @@ static void draw_list()
     if (i >= n) continue;
     const QueueItem &q = items[i];
     const bool printing = q.kind == QueueKind::Printing;
-    lv_obj_set_style_bg_color(row[i], lv_color_hex(printing ? 0x0F1D33 : C_PRINT_CARD), 0);
-    lv_obj_set_style_border_color(row[i], lv_color_hex(printing ? 0x1E4A8A : C_PRINT_LINE), 0);
+    lv_obj_set_style_bg_color(row[i], lv_color_hex(printing ? C_INFO_BG : C_PRINT_CARD), 0);
+    lv_obj_set_style_border_color(row[i], lv_color_hex(printing ? C_INFO_LINE : C_PRINT_LINE), 0);
     snprintf(text, sizeof(text), "%d", w.first + i + 1);
     say(lblPlace[i], text);
     say(lblName[i], q.name);
@@ -330,15 +318,13 @@ static void draw_list()
     draw_pill(pill[i], lblPill[i], q);
   }
 
-  ui_button_enable(btnUp, w.up);
-  ui_button_enable(btnDown, w.down);
-  quiet_look(btnUp, w.up ? C_TEXT : C_CARET_OFF);
-  quiet_look(btnDown, w.down ? C_TEXT : C_CARET_OFF);
+  page_arrow_look(btnUp, w.up);
+  page_arrow_look(btnDown, w.down);
   const bool dots = w.pages <= MAX_DOTS;
   for (int i = 0; i < MAX_DOTS; i++) {
     ui_show(dot[i], dots && i < w.pages);
     lv_obj_align(dot[i], LV_ALIGN_CENTER, 0, print_px(i * 14 - (w.pages - 1) * 7));
-    lv_obj_set_style_bg_color(dot[i], lv_color_hex(i == w.page ? 0x4C9AFF : C_PRINT_TRACK), 0);
+    lv_obj_set_style_bg_color(dot[i], lv_color_hex(i == w.page ? C_INFO_TEXT : C_PRINT_TRACK), 0);
   }
   ui_show(lblPages, !dots);
   snprintf(text, sizeof(text), "%d/%d", w.page + 1, w.pages);
@@ -383,7 +369,7 @@ static void draw_remove()
   const bool under = ui_pending(Command::QueueRemove, id);
   ui_button_set(btnCancel, "Cancel", Kind::Quiet, false);
   ui_button_enable(btnCancel, !under);
-  ui_outline_button(btnCancel, C_PRINT_QUIET, under ? C_PRINT_OFF : C_PRINT_QUIET_TEXT, sora_font(600, 15));
+  ui_outline_button(btnCancel, C_PRINT_QUIET, under ? C_PRINT_OFF : C_PRINT_QUIET_TEXT, Text::ButtonSmall);
   lv_obj_center(btnCancel.label);
   draw_button(btnConfirm, under ? "Removing..." : "Remove", &icon_hold, Kind::Stop,
               !ui_busy() && info.state == QueueState::Ready, id);

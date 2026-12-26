@@ -9,6 +9,12 @@
 #include "features/filament/assign_view.h"
 #include "bambuddy/service.h"
 #include "bambuddy/spools.h"
+#include "ui/components/card.h"
+#include "ui/components/header.h"
+#include "ui/components/icon_button.h"
+#include "ui/components/pager.h"
+#include "ui/components/pill.h"
+#include "ui/components/swatch.h"
 
 #include <Arduino.h>
 #include <cstdio>
@@ -42,6 +48,7 @@ static int materialCount = 0;
 
 static lv_obj_t *box;
 static UiButton btnBack, btnPage[2];
+static Pager pager;
 
 // ---------------------------------------------------------------- what a tap does
 
@@ -137,12 +144,10 @@ static lv_obj_t *head()
 
 static lv_obj_t *titles(const char *title, const char *sub)
 {
-  lv_obj_t *h = head();
-  lv_obj_t *names = part(h, 52, 2, INNER_W - 52 - 96, HEAD_H - 2);
-  lv_obj_set_flex_flow(names, LV_FLEX_FLOW_COLUMN);
-  text(names, 700, 17, C_TEXT, title, true);
-  text(names, 400, 11, C_PRINT_DIM, sub, true);
-  return h;
+  HeaderProps p = header_props(title, back_fire);
+  p.sub = sub;
+  p.right = 96;
+  return make_header(box, btnBack, p).box;
 }
 
 // Why there are no spools to show; null when there are.
@@ -172,12 +177,13 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_row(c, print_px(3), 0);
-    text(c, 700, 17, C_TEXT, p.name, true);
-    text(c, 400, 11, C_PRINT_DIM, p.model, true);
+    text(c, Text::Title, C_TEXT, p.name, true);
+    text(c, Text::Caption, C_PRINT_DIM, p.model, true);
     printer_pill(c, p.pill);
     on_tap(c, printer_tap, p.id);
   }
-  page_rail(btnPage, b, page_fire, page, pages);
+  make_pager(pager, b, page_fire);
+  draw_pager(pager, page, pages);
 }
 
 static void symbol_button(lv_obj_t *h, int x, const lv_image_dsc_t *icon, TapFn fn)
@@ -191,19 +197,16 @@ static void symbol_button(lv_obj_t *h, int x, const lv_image_dsc_t *icon, TapFn 
 static void filter_button(lv_obj_t *h, int x, int w, const char *caption, const char *value, Pick opens)
 {
   const bool byNumber = opens == Pick::Number;
-  lv_obj_t *c = card(h, x, 0, w, HEAD_H, byNumber);
-  lv_obj_set_style_radius(c, print_px(10), 0);
-  lv_obj_set_style_pad_hor(c, print_px(8), 0);
-  in_a_row(c, 6);
+  lv_obj_t *c = list_row(h, x, 0, w, HEAD_H, 8, 6, byNumber);
   lv_obj_t *names = column(c, 0);
-  text(names, 600, 10, byNumber ? C_PRINT_TEAL : C_PRINT_DIM, caption, true);
-  text(names, 700, 14, C_TEXT, value, true);
+  text(names, Text::Caps, byNumber ? C_PRINT_TEAL : C_PRINT_DIM, caption, true);
+  text(names, Text::RowTitle, C_TEXT, value, true);
   if (byNumber) {
     ui_icon(c, &icon_keypad, C_TEXT);
     on_tap(c, number_tap, 0);
     return;
   }
-  lv_obj_t *caret = ui_label(c, &lv_font_montserrat_14, C_TEXT, 0, 0, 0);
+  lv_obj_t *caret = ui_label(c, symbol_font(), C_TEXT, 0, 0, 0);
   lv_obj_set_width(caret, LV_SIZE_CONTENT);
   lv_label_set_text(caret, LV_SYMBOL_DOWN);
   on_tap(c, filter_tap, (int)opens);
@@ -248,42 +251,36 @@ static void draw_spools(lv_obj_t *b)
   const int gap = 4, rowH = (BODY_H - (ROWS - 1) * gap) / ROWS;
   for (int i = 0; i < got; i++) {
     const Spool &sp = shown[i];
-    lv_obj_t *r = card(b, 0, i * (rowH + gap), LIST_W, rowH, sp.id == current);
-    lv_obj_set_style_radius(r, print_px(10), 0);
-    lv_obj_set_style_pad_hor(r, print_px(10), 0);
-    in_a_row(r, 12);
+    lv_obj_t *r = list_row(b, 0, i * (rowH + gap), LIST_W, rowH, 10, 12, sp.id == current);
     spool_swatch(r, sp.rgb);
     lv_obj_t *names = column(r, 0);
     char line[48];
-    text(names, 700, 14, C_TEXT, sp.name, true);
+    text(names, Text::RowTitle, C_TEXT, sp.name, true);
     assign_spool_line(line, sizeof(line), sp);
-    text(names, 400, 11, C_PRINT_DIM, line, true);
+    text(names, Text::Caption, C_PRINT_DIM, line, true);
     if (sp.remainG >= 0) {
       snprintf(line, sizeof(line), "%d g", sp.remainG);
-      text(r, 600, 12, sp.remainG < SPOOL_LOW_G ? C_PRINT_PAUSE_TEXT : C_PRINT_QUIET_TEXT, line);
+      text(r, Text::LabelSmall, sp.remainG < SPOOL_LOW_G ? C_PRINT_PAUSE_TEXT : C_PRINT_QUIET_TEXT, line);
     }
     on_tap(r, spool_tap, i);
   }
-  page_rail(btnPage, b, page_fire, page, pages);
+  make_pager(pager, b, page_fire);
+  draw_pager(pager, page, pages);
 }
 
 static void choice(lv_obj_t *b, int cell, const char *name, int count, bool picked, const uint32_t *rgb, TapFn fn, int index)
 {
   const int w = (INNER_W - (GRID_COLS - 1) * GAP) / GRID_COLS, h = (BODY_H - 3 * GAP) / 4;
-  lv_obj_t *c = card(b, cell % GRID_COLS * (w + GAP), cell / GRID_COLS * (h + GAP), w, h, picked);
-  lv_obj_set_style_radius(c, print_px(10), 0);
-  lv_obj_set_style_pad_hor(c, print_px(10), 0);
-  in_a_row(c, 8);
+  lv_obj_t *c = list_row(b, cell % GRID_COLS * (w + GAP), cell / GRID_COLS * (h + GAP), w, h, 10, 8, picked);
   if (rgb) {
-    lv_obj_t *dot = part(c, 0, 0, 18, 18);
-    paint(dot, *rgb, C_CARET_OFF, 9);
+    lv_obj_t *dot = swatch_dot(c, 18, *rgb);
     if (!count) lv_obj_set_style_opa(dot, LV_OPA_40, 0);
   }
-  lv_obj_t *l = text(c, 700, 14, count ? C_TEXT : C_PRINT_OFF, name);
+  lv_obj_t *l = text(c, Text::RowTitle, count ? C_TEXT : C_PRINT_OFF, name);
   lv_obj_set_flex_grow(l, 1);
   char n[12];
   snprintf(n, sizeof(n), "%d", count);
-  text(c, 600, 11, count ? C_PRINT_DIM : C_PRINT_OFF, n);
+  text(c, Text::LabelTiny, count ? C_PRINT_DIM : C_PRINT_OFF, n);
   if (count) on_tap(c, fn, index);
 }
 
@@ -334,19 +331,18 @@ static void draw_number(lv_obj_t *b)
   lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   lv_obj_set_style_pad_row(c, print_px(4), 0);
-  text(c, 700, 34, typed ? C_TEXT : C_PRINT_OFF, v.number);
+  text(c, Text::Percent, typed ? C_TEXT : C_PRINT_OFF, v.number);
   lv_obj_t *line = part(c, 0, 0, w - 28, 18); // there without a name too, so the rest stays put
   if (v.exact) {
     in_a_row(line, 8);
-    lv_obj_t *dot = part(line, 0, 0, 18, 18);
-    paint(dot, first.rgb, C_CARET_OFF, 9);
-    lv_obj_set_flex_grow(text(line, 700, 14, C_TEXT, v.name), 1);
+    swatch_dot(line, 18, first.rgb);
+    lv_obj_set_flex_grow(text(line, Text::RowTitle, C_TEXT, v.name), 1);
   }
-  text(c, 400, 11, v.missing ? C_PRINT_PAUSE_TEXT : C_PRINT_DIM, v.sub, true);
+  text(c, Text::Caption, v.missing ? C_PRINT_PAUSE_TEXT : C_PRINT_DIM, v.sub, true);
 
   lv_obj_t *show = part(b, 0, BODY_H - showH, w, showH);
   paint(show, v.go ? C_PRINT_PAUSE : C_PRINT_BG, v.go ? C_PRINT_PAUSE : C_PRINT_TRACK, 10);
-  lv_obj_center(text(show, 600, 16, v.go ? 0xFFFFFF : C_PRINT_DIM, v.button));
+  lv_obj_center(text(show, Text::ButtonMedium, v.go ? C_WHITE : C_PRINT_DIM, v.button));
   if (v.go) on_tap(show, number_show, 0);
 
   const int keyW = (padW - 2 * GAP) / 3, keyH = (BODY_H - 3 * GAP) / 4;
@@ -357,8 +353,8 @@ static void draw_number(lv_obj_t *b)
     if (keys[i] > 9) lv_obj_set_style_bg_color(k, lv_color_hex(C_PRINT_BG), 0);
     const char digit[] = {(char)('0' + keys[i]), 0};
     lv_obj_center(keys[i] == PAD_DELETE  ? ui_icon(k, &icon_backspace, C_PRINT_QUIET_TEXT)
-                  : keys[i] == PAD_CLEAR ? text(k, 700, 14, C_PRINT_QUIET_TEXT, "Clear")
-                                         : text(k, 700, 22, C_TEXT, digit));
+                  : keys[i] == PAD_CLEAR ? text(k, Text::RowTitle, C_PRINT_QUIET_TEXT, "Clear")
+                                         : text(k, Text::Headline, C_TEXT, digit));
     on_tap(k, key_tap, keys[i]);
   }
 }
@@ -407,8 +403,7 @@ void pick_drop()
 void pick_draw(const Roster &r)
 {
   pick_drop();
-  box = ui_box(lv_screen_active());
-  lv_obj_set_style_bg_color(box, lv_color_hex(C_PRINT_BG), 0);
+  box = make_screen();
   drawnReader = nfc_ready();
   lv_obj_t *b = part(box, PAD, TOP, INNER_W, BODY_H);
   switch (mode) {

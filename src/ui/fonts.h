@@ -1,6 +1,7 @@
 // Sora faces for the 480x272 screens. Sizes are mockup pixels.
 #pragma once
 #include <lvgl.h>
+#include "ui/theme.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -14,5 +15,5 @@ extern const lv_font_t sora_700_11, sora_700_12, sora_700_13, sora_700_14, sora_
 }
 #endif
 
-// The Sora face of `weight` (400, 600 or 700) closest to `mockPx` scaled to this screen.
-const lv_font_t *sora_font(int weight, int mockPx);
+const lv_font_t *font_of(Text style);
+const lv_font_t *symbol_font(); // Montserrat, which has the arrows (LV_SYMBOL_*) that Sora lacks

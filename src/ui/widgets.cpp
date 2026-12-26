@@ -1,4 +1,6 @@
-#include "ui/ui_internal.h"
+#include "ui/widgets.h"
+#include "ui/metrics.h"
+#include "ui/theme.h"
 
 static int line_height(const lv_font_t *f) { return lv_font_get_line_height(f); }
 

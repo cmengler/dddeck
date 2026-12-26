@@ -10,6 +10,14 @@
 #include "bambuddy/service.h"
 #include "ui/button_kind.h"
 #include "ui/format.h"
+#include "ui/components/button.h"
+#include "ui/components/card.h"
+#include "ui/components/header.h"
+#include "ui/components/icon_button.h"
+#include "ui/components/icon_ring.h"
+#include "ui/components/pager.h"
+#include "ui/components/pill.h"
+#include "ui/components/swatch.h"
 
 #include <Arduino.h>
 #include <cstdio>
@@ -17,7 +25,6 @@
 
 static const int FOOT_H = 48, FOOT_Y = BODY_H - FOOT_H, NEXT_W = 236; // the last row of every step
 static const int HALF = (INNER_W - 8) / 2;
-static const uint32_t C_NEXT_OFF = 0x17233A;
 static const uint32_t IDLE_MS = 5 * 60000; // left alone: back to the job, nothing saved
 
 static bool showing = false;
@@ -54,13 +61,6 @@ static void go(JobStep to)
   redraw();
 }
 
-static void colour_dot(lv_obj_t *parent, int size, uint32_t rgb)
-{
-  lv_obj_t *o = part(parent, 0, 0, size, size);
-  paint(o, rgb, C_PRINT_OFF, size / 2);
-  lv_obj_set_style_border_width(o, 1, 0); // keeps black visible on the dark cards
-}
-
 static void upright(lv_obj_t *o, int gap) // stacks its parts in its middle
 {
   lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
@@ -81,11 +81,8 @@ static void make_switch(lv_obj_t *parent, bool on)
 // A row with a switch at its end. The whole row is the target.
 static void switch_row(lv_obj_t *parent, int x, int y, int w, int h, const char *label, bool on, TapFn fn, int index)
 {
-  lv_obj_t *r = card(parent, x, y, w, h, false);
-  lv_obj_set_style_radius(r, print_px(10), 0);
-  lv_obj_set_style_pad_hor(r, print_px(10), 0);
-  in_a_row(r, 8);
-  lv_obj_t *l = text(r, 600, 13, C_TEXT, label);
+  lv_obj_t *r = list_row(parent, x, y, w, h, 10, 8);
+  lv_obj_t *l = text(r, Text::Label, C_TEXT, label);
   lv_obj_set_flex_grow(l, 1);
   make_switch(r, on);
   on_tap(r, fn, index);
@@ -96,7 +93,7 @@ static void next_button(lv_obj_t *parent, const char *label, void (*fire)(UiButt
   make_button(btnNext, parent, fire, 0, INNER_W - NEXT_W, FOOT_Y, NEXT_W, FOOT_H);
   ui_button_set(btnNext.b, label, Kind::Neutral, false);
   ui_button_enable(btnNext.b, on);
-  ui_fill_button(btnNext.b, on ? C_PRINT_PAUSE : C_NEXT_OFF, on ? C_TEXT : C_PRINT_OFF, sora_font(600, 16));
+  ui_fill_button(btnNext.b, on ? C_PRINT_PAUSE : C_NEXT_OFF, on ? C_TEXT : C_PRINT_OFF, Text::ButtonMedium);
   ui_place_icon(btnNext.b, btnNext.icon, nullptr, C_TEXT);
 }
 
@@ -104,18 +101,15 @@ static void outline_button(lv_obj_t *parent, const char *label, void (*fire)(UiB
 {
   btnCancel = UiButton();
   ui_button_create(btnCancel, parent, fire);
-  lv_obj_set_pos(btnCancel.btn, print_px(x), print_px(FOOT_Y));
-  lv_obj_set_size(btnCancel.btn, print_px(w), print_px(FOOT_H));
+  place_button(btnCancel, x, FOOT_Y, w, FOOT_H);
   ui_button_set(btnCancel, label, Kind::Quiet, false);
   ui_button_enable(btnCancel, on);
-  ui_outline_button(btnCancel, C_PRINT_QUIET, on ? C_PRINT_QUIET_TEXT : C_PRINT_OFF, sora_font(600, 15));
+  ui_outline_button(btnCancel, C_PRINT_QUIET, on ? C_PRINT_QUIET_TEXT : C_PRINT_OFF, Text::ButtonSmall);
 }
 
 static void page_button(int i, lv_obj_t *parent, const char *symbol, void (*fire)(UiButton &), int x, int y, int w, int h, bool on)
 {
-  make_symbol(btnPage[i], parent, symbol, fire, i ? 1 : -1, x, y, w, h);
-  ui_button_enable(btnPage[i], on);
-  quiet_look(btnPage[i], on ? C_TEXT : C_CARET_OFF);
+  page_arrow(btnPage[i], parent, symbol, fire, i ? 1 : -1, x, y, w, h, on);
 }
 
 // ---------------------------------------------------------------- what a tap does
@@ -234,15 +228,14 @@ static void save_fire(UiButton &)
 
 static void head(const char *title, const char *sub, uint32_t subColour = C_PRINT_DIM)
 {
-  lv_obj_t *h = part(box, PAD, PAD, INNER_W, HEAD_H);
-  const bool first = !ready || step == JobStep::Target;
-  make_symbol(btnHead[0], h, first ? LV_SYMBOL_CLOSE : LV_SYMBOL_LEFT, back_fire, 0, 0, 0, 44, HEAD_H);
+  HeaderProps p = header_props(title, back_fire);
+  p.sub = sub;
+  p.subColour = subColour;
+  if (!ready || step == JobStep::Target) p.symbol = LV_SYMBOL_CLOSE;
+  p.right = step == JobStep::Filament ? 190 : 72;
+  lv_obj_t *h = make_header(box, btnHead[0], p).box;
   ui_button_enable(btnHead[0], !saving);
   quiet_look(btnHead[0], saving ? C_PRINT_OFF : C_TEXT);
-  lv_obj_t *names = part(h, 52, 2, INNER_W - 52 - (step == JobStep::Filament ? 190 : 72), HEAD_H - 2);
-  lv_obj_set_flex_flow(names, LV_FLEX_FLOW_COLUMN);
-  text(names, 700, 17, C_TEXT, title, true);
-  text(names, 400, 11, subColour, sub, true);
   const int at = ready ? job_dot(step) : -1;
   if (at < 0) return;
   lv_obj_t *dots = ui_plain(h);
@@ -250,7 +243,7 @@ static void head(const char *title, const char *sub, uint32_t subColour = C_PRIN
   in_a_row(dots, 4);
   for (int i = 0; i < 5; i++) {
     lv_obj_t *d = part(dots, 0, 0, i == at ? 16 : 6, 6);
-    paint(d, i == at ? C_PRINT_TEAL : i < at ? 0x2A6F6B : C_PRINT_TRACK, 0, 3);
+    paint(d, i == at ? C_PRINT_TEAL : i < at ? C_TEAL_PASSED : C_PRINT_TRACK, 0, 3);
     lv_obj_set_style_border_width(d, 0, 0);
   }
   lv_obj_align(dots, LV_ALIGN_RIGHT_MID, 0, 0);
@@ -258,8 +251,8 @@ static void head(const char *title, const char *sub, uint32_t subColour = C_PRIN
 
 static void statement(lv_obj_t *parent, int h, const char *line)
 {
-  lv_obj_t *o = build_statement(parent, h, &icon_queue_sm, C_PRINT_CARD, C_PRINT_TRACK, C_PRINT_QUIET_TEXT, 8);
-  lv_obj_t *l = middle(words(o, 400, 14, C_PRINT_WAIT));
+  lv_obj_t *o = build_statement(parent, h, {&icon_queue_sm, C_PRINT_CARD, C_PRINT_TRACK, C_PRINT_QUIET_TEXT}, 8);
+  lv_obj_t *l = middle(words(o, Text::Body, C_PRINT_WAIT));
   ui_set_text(l, line, 2);
 }
 
@@ -269,12 +262,10 @@ static void target_card(lv_obj_t *parent, int x, bool any, const char *title, co
   lv_obj_t *c = card(parent, x, 70, HALF, 86, picked);
   lv_obj_set_style_pad_hor(c, print_px(12), 0);
   in_a_row(c, 10);
-  lv_obj_t *ring = part(c, 0, 0, 44, 44);
-  paint(ring, C_PRINT_BG, picked ? C_PRINT_TEAL : C_PRINT_TRACK, 22);
-  lv_obj_center(ui_icon(ring, any ? &icon_users : &icon_print, picked ? C_PRINT_TEAL : C_PRINT_WAIT));
+  icon_ring(c, 44, {any ? &icon_users : &icon_print, C_PRINT_BG, picked ? C_PRINT_TEAL : C_PRINT_TRACK, picked ? C_PRINT_TEAL : C_PRINT_WAIT});
   lv_obj_t *names = column(c, 2);
-  text(names, 700, 16, can ? C_TEXT : C_PRINT_OFF, title, true);
-  text(names, 400, 11, C_PRINT_DIM, sub, true);
+  text(names, Text::Title, can ? C_TEXT : C_PRINT_OFF, title, true);
+  text(names, Text::Caption, C_PRINT_DIM, sub, true);
   if (can) on_tap(c, target_tap, any);
 }
 
@@ -287,16 +278,16 @@ static void draw_target(lv_obj_t *b)
   lv_obj_set_style_pad_hor(strip, print_px(12), 0);
   in_a_row(strip, 10);
   lv_obj_t *names = column(strip, 4);
-  text(names, 700, 17, C_TEXT, j.name, true);
+  text(names, Text::Title, C_TEXT, j.name, true);
   lv_obj_t *what = ui_plain(names);
   lv_obj_set_size(what, lv_pct(100), LV_SIZE_CONTENT);
   in_a_row(what, 4);
   for (int i = 0; i < j.filamentCount && i < 6; i++) colour_dot(what, 12, j.filaments[i].rgb);
   job_amount(line, sizeof(line), j);
-  text(what, 400, 11, C_PRINT_DIM, line);
+  text(what, Text::Caption, C_PRINT_DIM, line);
   if (j.sliced[0]) {
     snprintf(label, sizeof(label), "SLICED FOR %s", j.sliced);
-    text(strip, 600, 10, C_PRINT_TEAL, label);
+    text(strip, Text::Caps, C_PRINT_TEAL, label);
   }
   const char *model = job_model(j);
   target_card(b, 0, false, "Specific printer", "Pick which one", true);
@@ -332,8 +323,8 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
     paint(mark, picked ? C_PRINT_TEAL : C_PRINT_BG, picked ? C_PRINT_TEAL : C_PRINT_QUIET, 10);
     if (picked) lv_obj_center(ui_icon(mark, &icon_check_sm, C_PRINT_BG));
     lv_obj_t *names = column(c, 1);
-    text(names, 700, 14, C_TEXT, p.name, true);
-    text(names, 400, 11, C_PRINT_DIM, p.model, true);
+    text(names, Text::RowTitle, C_TEXT, p.name, true);
+    text(names, Text::Caption, C_PRINT_DIM, p.model, true);
     printer_pill(c, p.pill);
     on_tap(c, printer_tap, p.id);
   }
@@ -341,7 +332,7 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
     page_button(0, b, LV_SYMBOL_UP, page_fire, INNER_W - 48, 0, 48, 52, page > 0);
     page_button(1, b, LV_SYMBOL_DOWN, page_fire, INNER_W - 48, FOOT_Y - 6 - 52, 48, 52, page + 1 < pages);
     snprintf(line, sizeof(line), "%d/%d", page + 1, pages);
-    lv_obj_t *l = text(b, 600, 13, C_PRINT_DIM, line);
+    lv_obj_t *l = text(b, Text::Label, C_PRINT_DIM, line);
     lv_obj_update_layout(l);
     lv_obj_set_pos(l, print_px(INNER_W - 24) - lv_obj_get_width(l) / 2, print_px((FOOT_Y - 6) / 2) - lv_obj_get_height(l) / 2);
   }
@@ -353,18 +344,15 @@ static void filament_row(lv_obj_t *b, int i, int y, int w, int h)
   const JobFilament &f = store.job.filaments[i];
   const JobTrays &t = store.trays;
   char line[80];
-  lv_obj_t *r = card(b, 0, y, w, h, false);
-  lv_obj_set_style_radius(r, print_px(10), 0);
-  lv_obj_set_style_pad_hor(r, print_px(10), 0);
-  in_a_row(r, 8);
+  lv_obj_t *r = list_row(b, 0, y, w, h, 10, 8);
   colour_dot(r, 18, f.rgb);
   lv_obj_t *names = part(r, 0, 0, 104, 34);
   upright(names, 0);
   lv_obj_set_flex_align(names, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-  text(names, 700, 14, C_TEXT, f.type, true);
+  text(names, Text::RowTitle, C_TEXT, f.type, true);
   if (draft.exact[i]) snprintf(line, sizeof(line), "%.1f g \xC2\xB7 exact", (double)f.grams);
   else snprintf(line, sizeof(line), "%.1f g", (double)f.grams);
-  text(names, 400, 11, C_PRINT_DIM, line, true);
+  text(names, Text::Caption, C_PRINT_DIM, line, true);
   ui_icon(r, &icon_right, C_PRINT_OFF);
 
   lv_obj_t *chip = part(r, 0, 0, 0, 34);
@@ -374,7 +362,7 @@ static void filament_row(lv_obj_t *b, int i, int y, int w, int h)
   const JobTray *tray = draft.any ? nullptr : tray_by_id(t, draft.tray[i]);
   if (draft.any || t.state != QueueState::Ready) {
     paint(chip, C_PRINT_BG, C_PRINT_QUIET, 8);
-    lv_obj_t *l = text(chip, 400, 12, C_PRINT_DIM,
+    lv_obj_t *l = text(chip, Text::Hint, C_PRINT_DIM,
                        draft.any ? "Matched when a printer takes the job"
                        : t.state == QueueState::None ? "Reading its slots..."
                        : draft.tray[i] >= 0 ? "Keeps its slot, not checked" : "Matched when the job starts");
@@ -382,16 +370,16 @@ static void filament_row(lv_obj_t *b, int i, int y, int w, int h)
     return;
   }
   const bool good = tray && tray_matches(f, *tray) && tray_fits(f, *tray, draft.exact[i]);
-  paint(chip, good ? 0x0E2523 : 0x2A1D08, good ? 0x1F5C58 : C_PRINT_WRENCH, 8);
+  paint(chip, good ? C_TEAL_BG : C_MISS_BG, good ? C_TEAL_LINE : C_PRINT_WRENCH, 8);
   if (tray) {
     colour_dot(chip, 14, tray->slot.rgb);
     job_slot(line, sizeof(line), *tray);
   } else snprintf(line, sizeof(line), "No %s chosen", f.type);
-  lv_obj_t *l = text(chip, 600, 13, good ? C_TEXT : 0xFFD9A0, line);
+  lv_obj_t *l = text(chip, Text::Label, good ? C_TEXT : C_MISS_TEXT, line);
   lv_obj_set_flex_grow(l, 1);
   if (tray && tray->remainG >= 0) {
     snprintf(line, sizeof(line), "%d g", tray->remainG);
-    text(chip, 400, 11, tray->remainG < f.grams ? C_PRINT_PAUSE_TEXT : C_PRINT_DIM, line);
+    text(chip, Text::Caption, tray->remainG < f.grams ? C_PRINT_PAUSE_TEXT : C_PRINT_DIM, line);
   }
   ui_icon(chip, good ? &icon_check_sm : &icon_warn_sm, good ? C_PRINT_OK : C_PRINT_PAUSE_TEXT);
   on_tap(r, filament_tap, i);
@@ -415,8 +403,7 @@ static void draw_filament(lv_obj_t *b)
       lv_obj_t *label, *pill = make_pill(box, label);
       lv_obj_set_height(pill, print_px(26));
       lv_obj_set_style_radius(pill, print_px(8), 0);
-      lv_obj_set_style_bg_color(pill, lv_color_hex(C_PRINT_LOST_BG), 0);
-      lv_obj_set_style_text_color(label, lv_color_hex(C_PRINT_PAUSE_TEXT), 0);
+      pill_look(pill, label, C_PRINT_LOST_BG, C_PRINT_PAUSE_TEXT);
       lv_label_set_text(label, trouble == SlotTrouble::Colour ? "Colour mismatch" : "Slot missing");
       lv_obj_align(pill, LV_ALIGN_TOP_RIGHT, -print_px(PAD + 48), print_px(PAD + 7));
     }
@@ -438,8 +425,8 @@ static void draw_filament(lv_obj_t *b)
     lv_obj_t *foot = part(b, 4, FOOT_Y, 200, FOOT_H);
     upright(foot, 0);
     lv_obj_set_flex_align(foot, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    text(foot, 400, 11, C_PRINT_DIM, "Filament cost");
-    text(foot, 700, 17, C_TEXT, cost);
+    text(foot, Text::Caption, C_PRINT_DIM, "Filament cost");
+    text(foot, Text::Title, C_TEXT, cost);
   }
   next_button(b, "Next", next_fire, !j.filamentsKnown || job_can_go_on(step, draft, t));
 }
@@ -471,13 +458,13 @@ static void draw_slots(lv_obj_t *b)
     in_a_row(top, 6);
     colour_dot(top, 16, tray.slot.rgb);
     format_slot(line, sizeof(line), tray.slot);
-    lv_obj_t *l = text(top, 700, 12, C_TEXT, line);
+    lv_obj_t *l = text(top, Text::Mark, C_TEXT, line);
     lv_obj_set_flex_grow(l, 1);
     if (match) ui_icon(top, &icon_check_sm, C_PRINT_OK);
-    text(c, 700, 13, C_TEXT, tray.slot.type, true);
-    ui_set_text(text(c, 400, 11, C_PRINT_DIM, "", true), tray.name[0] ? tray.name : "Not in the inventory", 2);
+    text(c, Text::CellTitle, C_TEXT, tray.slot.type, true);
+    ui_set_text(text(c, Text::Caption, C_PRINT_DIM, "", true), tray.name[0] ? tray.name : "Not in the inventory", 2);
     if (tray.remainG >= 0) snprintf(line, sizeof(line), "%d g", tray.remainG);
-    text(c, 400, 11, tray.remainG >= 0 && tray.remainG < f.grams ? C_PRINT_PAUSE_TEXT : C_PRINT_DIM, tray.remainG >= 0 ? line : "", true);
+    text(c, Text::Caption, tray.remainG >= 0 && tray.remainG < f.grams ? C_PRINT_PAUSE_TEXT : C_PRINT_DIM, tray.remainG >= 0 ? line : "", true);
     if (fits) on_tap(c, slot_tap, tray.id);
     else lv_obj_set_style_opa(c, LV_OPA_40, 0);
   }
@@ -519,8 +506,8 @@ static void draw_when(lv_obj_t *b)
     lv_obj_set_style_pad_hor(c, print_px(8), 0);
     upright(c, 6);
     ui_icon(c, cards[i].icon, !cards[i].can ? C_PRINT_OFF : picked ? C_PRINT_TEAL : C_PRINT_WAIT);
-    text(c, 700, 17, cards[i].can ? C_TEXT : C_PRINT_OFF, cards[i].title);
-    middle(text(c, 400, 11, C_PRINT_DIM, cards[i].sub));
+    text(c, Text::Title, cards[i].can ? C_TEXT : C_PRINT_OFF, cards[i].title);
+    middle(text(c, Text::Caption, C_PRINT_DIM, cards[i].sub));
     if (cards[i].can) on_tap(c, when_tap, (int)cards[i].when);
   }
   next_button(b, "Next", next_fire, true);
@@ -544,9 +531,9 @@ static void draw_schedule(lv_obj_t *b)
     lv_obj_t *c = card(b, x, h + 4, w, boxH, true);
     lv_obj_set_style_radius(c, print_px(10), 0);
     upright(c, 0);
-    text(c, 600, 10, C_PRINT_TEAL, names[i]);
+    text(c, Text::Caps, C_PRINT_TEAL, names[i]);
     snprintf(line, sizeof(line), "%d", value[i]);
-    text(c, 700, 22, C_TEXT, line);
+    text(c, Text::Headline, C_TEXT, line);
   }
   next_button(b, "Next", next_fire, job_can_go_on(step, draft, store.trays));
 }
@@ -573,11 +560,11 @@ static void draw_review(lv_obj_t *b, const Roster &r)
   lv_obj_set_style_pad_hor(strip, print_px(10), 0);
   in_a_row(strip, 10);
   where(line, sizeof(line), r);
-  text(strip, 700, 14, C_TEXT, line);
+  text(strip, Text::RowTitle, C_TEXT, line);
   job_amount(line, sizeof(line), store.job);
-  lv_obj_set_flex_grow(text(strip, 400, 11, C_PRINT_DIM, line), 1);
+  lv_obj_set_flex_grow(text(strip, Text::Caption, C_PRINT_DIM, line), 1);
   job_when(line, sizeof(line), draft, store.job, store.now);
-  text(strip, 700, 12, C_PRINT_TEAL, line);
+  text(strip, Text::Mark, C_PRINT_TEAL, line);
   for (int i = 0; i < 3; i++) switch_row(b, 0, (i + 1) * (rowH + gap), INNER_W, rowH, options[i], on[i], option_tap, i);
 
   const bool changed = draft_changed(draft, store.job);
@@ -591,13 +578,13 @@ static void draw_saved(const Roster &r)
 {
   char line[96], place[40], when[40];
   lv_obj_t *b = part(box, PAD, PAD, INNER_W, 256);
-  lv_obj_t *o = build_statement(b, 256 - FOOT_H - 6, &icon_check, 0x102418, 0x2A6F3E, C_PRINT_OK, 8);
-  lv_label_set_text(middle(words(o, 700, 24, C_PRINT_OK)), "Changes saved");
+  lv_obj_t *o = build_statement(b, 256 - FOOT_H - 6, {&icon_check, C_GOOD_BG, C_GOOD_LINE, C_PRINT_OK}, 8);
+  lv_label_set_text(middle(words(o, Text::Question, C_PRINT_OK)), "Changes saved");
   where(place, sizeof(place), r);
   job_when(when, sizeof(when), draft, store.job, store.now);
   snprintf(line, sizeof(line), "%s \xC2\xB7 %s", place, when);
-  lv_label_set_text(middle(words(o, 400, 14, C_PRINT_WAIT)), store.job.name);
-  lv_label_set_text(middle(words(o, 400, 14, C_PRINT_WAIT)), line);
+  lv_label_set_text(middle(words(o, Text::Body, C_PRINT_WAIT)), store.job.name);
+  lv_label_set_text(middle(words(o, Text::Body, C_PRINT_WAIT)), line);
   lv_obj_t *foot = part(b, 0, 256 - BODY_H, INNER_W, BODY_H);
   next_button(foot, "Done", close_fire, true);
   lv_obj_set_x(btnNext.b.btn, print_px((INNER_W - NEXT_W) / 2));
@@ -686,8 +673,7 @@ void jobedit_draw(const Roster &r)
     view = now;
   }
   if (box) lv_obj_delete(box); // drawn from ui_update, never from one of its own buttons
-  box = ui_box(lv_screen_active());
-  lv_obj_set_style_bg_color(box, lv_color_hex(C_PRINT_BG), 0);
+  box = make_screen();
   if (step == JobStep::Saved) {
     draw_saved(r);
     return;

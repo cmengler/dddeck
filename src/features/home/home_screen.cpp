@@ -2,12 +2,15 @@
 #include "features/home/home_screen.h"
 #include "ui/fonts.h"
 #include "ui/icons.h"
-#include "app/ui_app.h"
+#include "ui/panel.h"
 #include "features/filament/assign_screen.h"
 #include "ui/parts.h"
+#include "ui/ui_internal.h"
 #include "bambuddy/service.h"
 #include "features/home/home_text.h"
 #include "ui/button_kind.h"
+#include "ui/components/header.h"
+#include "ui/components/icon_ring.h"
 
 #include <cstdio>
 #include <cstring>
@@ -16,11 +19,6 @@ static const int GAP = 8;
 static const int CARD_W = (INNER_W - GAP) / 2, CARD_H = (BODY_H - GAP) / 2; // two rows of two
 static const int CIRCLE = 56;
 enum { PRINTERS, ASSIGN, QUEUE, RESET, CARDS };
-static const uint32_t C_PRINT_TILE = 0x0F1D33;
-static const uint32_t C_ASSIGN_TILE = 0x0E2523, C_ASSIGN_RING = 0x1F5C58;
-static const uint32_t C_PRINT_RING = 0x2F8CFF;
-static const uint32_t C_QUEUE_TILE = 0x251D0A, C_QUEUE_RING = 0x5A4A1A;
-static const uint32_t C_RESET_TILE = 0x1A2230, C_RESET_RING = 0x3A4658; // the ring's is the hold's fill too
 
 static lv_obj_t *box, *lblTitle, *lblFleet, *dot, *lblLink;
 static lv_obj_t *lblHint[CARDS], *hintIcon;
@@ -80,12 +78,11 @@ static lv_obj_t *build_reset(int x, int y)
 {
   btnReset = UiButton();
   ui_button_create(btnReset, box, reset_fire);
-  lv_obj_set_pos(btnReset.btn, print_px(x), print_px(y));
-  lv_obj_set_size(btnReset.btn, print_px(CARD_W), print_px(CARD_H));
+  place_button(btnReset, x, y, CARD_W, CARD_H);
   ui_button_set(btnReset, "", Kind::Quiet, true);
   lv_obj_add_flag(btnReset.label, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_radius(btnReset.fill, print_px(14), 0);
-  lv_obj_set_style_bg_color(btnReset.fill, lv_color_hex(C_RESET_RING), 0);
+  lv_obj_set_style_bg_color(btnReset.fill, lv_color_hex(C_CARET_OFF), 0);
   lv_obj_add_event_cb(btnReset.btn, reset_ink, LV_EVENT_ALL, nullptr);
   return btnReset.btn;
 }
@@ -94,12 +91,11 @@ static void build_card(int i)
 {
   static const struct {
     const char *name, *hint;
-    const lv_image_dsc_t *icon;
-    uint32_t tile, ring, ink;
-  } looks[CARDS] = {{"Printers", "Status, controls", &icon_print, C_PRINT_TILE, C_PRINT_RING, C_PRINT_RING},
-                    {"Assign", "Spool to slot", &icon_nfc, C_ASSIGN_TILE, C_ASSIGN_RING, C_PRINT_TEAL},
-                    {"Queue", "", &icon_queue, C_QUEUE_TILE, C_QUEUE_RING, C_PRINT_PAUSE_TEXT},
-                    {"Reset Device", "Hold for settings", &icon_restart, C_RESET_TILE, C_RESET_RING, C_PRINT_QUIET_TEXT}};
+    RingLook ring;
+  } looks[CARDS] = {{"Printers", "Status, controls", {&icon_print, C_INFO_BG, C_PRINT_BLUE, C_PRINT_BLUE}},
+                    {"Assign", "Spool to slot", {&icon_nfc, C_TEAL_BG, C_TEAL_LINE, C_PRINT_TEAL}},
+                    {"Queue", "", {&icon_queue, C_WARM_BG, C_WARM_LINE, C_PRINT_PAUSE_TEXT}},
+                    {"Reset Device", "Hold for settings", {&icon_restart, C_PRINT_QUEUE, C_CARET_OFF, C_PRINT_QUIET_TEXT}}};
   const auto &look = looks[i];
   const int x = PAD + i % 2 * (CARD_W + GAP), y = TOP + i / 2 * (CARD_H + GAP);
   lv_obj_t *o = i == RESET ? build_reset(x, y) : part(box, x, y, CARD_W, CARD_H);
@@ -114,12 +110,10 @@ static void build_card(int i)
   lv_obj_set_style_pad_hor(o, print_px(12), 0);
   in_a_row(o, 12);
 
-  lv_obj_t *circle = part(o, 0, 0, CIRCLE, CIRCLE);
-  paint(circle, look.tile, look.ring, CIRCLE / 2);
-  lv_obj_center(ui_icon(circle, look.icon, look.ink));
+  icon_ring(o, CIRCLE, look.ring);
 
   lv_obj_t *names = column(o, 2);
-  text(names, 700, 18, C_TEXT, look.name, true);
+  text(names, Text::Title, C_TEXT, look.name, true);
   lv_obj_t *hint = names;
   if (i == RESET) {
     hint = ui_plain(names);
@@ -127,29 +121,28 @@ static void build_card(int i)
     in_a_row(hint, 4);
     hintIcon = ui_icon(hint, &icon_hold_sm, C_PRINT_DIM);
   }
-  lblHint[i] = text(hint, 400, 12, C_PRINT_DIM, look.hint, i != RESET);
+  lblHint[i] = text(hint, Text::Hint, C_PRINT_DIM, look.hint, i != RESET);
 }
 
 static void build()
 {
   if (box) return;
-  box = ui_box(lv_screen_active());
-  lv_obj_set_style_bg_color(box, lv_color_hex(C_PRINT_BG), 0);
+  box = make_screen();
 
   lblTitle = lv_label_create(box);
-  lv_obj_set_style_text_font(lblTitle, sora_font(700, 22), 0);
+  lv_obj_set_style_text_font(lblTitle, font_of(Text::Headline), 0);
   lv_obj_set_style_text_color(lblTitle, lv_color_hex(C_TEXT), 0);
   lv_obj_set_pos(lblTitle, print_px(PAD), print_px(10));
   lv_label_set_text(lblTitle, "Bambuddy");
 
   lblFleet = lv_label_create(box);
-  lv_obj_set_style_text_font(lblFleet, sora_font(400, 13), 0);
+  lv_obj_set_style_text_font(lblFleet, font_of(Text::BodySmall), 0);
   lv_obj_set_style_text_color(lblFleet, lv_color_hex(C_PRINT_DIM), 0);
   lv_obj_set_pos(lblFleet, print_px(PAD), print_px(36));
   lv_label_set_text(lblFleet, "");
 
   lblLink = lv_label_create(box);
-  lv_obj_set_style_text_font(lblLink, sora_font(600, 13), 0);
+  lv_obj_set_style_text_font(lblLink, font_of(Text::Label), 0);
   lv_obj_set_style_text_color(lblLink, lv_color_hex(C_PRINT_OK), 0);
   lv_label_set_text(lblLink, "Connected");
   lv_obj_align(lblLink, LV_ALIGN_TOP_RIGHT, print_px(-PAD), print_px(16));

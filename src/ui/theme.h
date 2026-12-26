@@ -40,7 +40,7 @@ static const uint32_t C_BRIGHT = 0xF2F5F9, C_WHITE = 0xFFFFFF;
 
 // ---- text, by role. ui/fonts.h gives the font of each.
 enum class Text : uint8_t {
-  Percent,     // how far a print is, on its own
+  Number,      // one that is typed in, on its own
   Statement,   // the headline of a screen that says one thing
   Question,    // and of one that asks or confirms
   Headline,    // a status card's state; a large value

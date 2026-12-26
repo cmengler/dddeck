@@ -336,7 +336,7 @@ static void draw_number(lv_obj_t *b)
   lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   lv_obj_set_style_pad_row(c, print_px(4), 0);
-  text(c, Text::Percent, typed ? C_TEXT : C_PRINT_OFF, v.number);
+  text(c, Text::Number, typed ? C_TEXT : C_PRINT_OFF, v.number);
   lv_obj_t *line = part(c, 0, 0, w - 28, 18); // there without a name too, so the rest stays put
   if (v.exact) {
     in_a_row(line, 8);

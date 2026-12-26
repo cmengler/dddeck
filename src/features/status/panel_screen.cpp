@@ -5,7 +5,7 @@
 #include "ui/fonts.h"
 #include "ui/icons.h"
 #include "ui/components/header.h"
-#include "ui/components/progress_bar.h"
+#include "features/status/printing_screen.h"
 #include "ui/components/temperature_row.h"
 #include "ui/parts.h"
 #include "bambuddy/command_rules.h"
@@ -29,8 +29,8 @@ static const int BODY_Y = PAD + HEAD_H + GAP;
 static const int VIEW_H = 272 - BODY_Y - GAP - BUTTON_H - PAD; // between the header and the buttons
 static const int CARD_H = 114, kQueueH = 28, kSideW = 168;
 
-static lv_obj_t *root, *card, *lblHead, *lblSub, *lblEst, *lblJob;
-static lv_obj_t *progTop, *lblProgState, *pctRow, *lblPct, *lblPctSign, *bar, *progFoot, *lblLeft, *lblLayers;
+static lv_obj_t *root, *card, *lblHead, *lblSub, *lblEst;
+static ProgressCard progress;
 static TemperatureRow temps;
 static lv_obj_t *queueBox, *queueRow[3], *lblQName[3], *lblQTime[3];
 static lv_obj_t *sideBox, *lblSideTitle, *lblSideBody, *imgSide;
@@ -153,33 +153,7 @@ void panel_create(lv_obj_t *mainBox)
   lv_obj_set_width(lblSub, lv_pct(100));
   lv_label_set_long_mode(lblSub, LV_LABEL_LONG_DOT);
   lblEst = make_label(card, font_of(Text::Value), C_TEXT);
-  lblJob = make_label(card, font_of(Text::Caption), C_PRINT_DIM);
-  lv_obj_set_width(lblJob, lv_pct(100));
-  lv_label_set_long_mode(lblJob, LV_LABEL_LONG_DOT);
-
-  progTop = ui_plain(card);
-  lv_obj_set_size(progTop, lv_pct(100), LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(progTop, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(progTop, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lblProgState = make_label(progTop, font_of(Text::Headline), C_PRINT_BLUE);
-  pctRow = ui_plain(progTop);
-  lv_obj_set_size(pctRow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(pctRow, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(pctRow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lblPct = make_label(pctRow, font_of(Text::Percent), C_TEXT);
-  lblPctSign = make_label(pctRow, font_of(Text::LabelTiny), C_PRINT_DIM);
-  lv_label_set_text(lblPctSign, "%");
-  lv_obj_set_style_translate_y(lblPctSign, font_of(Text::LabelTiny)->base_line - font_of(Text::Percent)->base_line, 0);
-
-  bar = progress_bar(card);
-
-  progFoot = ui_plain(card);
-  lv_obj_set_width(progFoot, lv_pct(100));
-  lv_obj_set_height(progFoot, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(progFoot, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(progFoot, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lblLeft = make_label(progFoot, font_of(Text::Value), C_TEXT);
-  lblLayers = make_label(progFoot, font_of(Text::Caption), C_PRINT_DIM);
+  make_progress_card(progress, card);
 
   queueBox = ui_plain(card);
   lv_obj_set_width(queueBox, lv_pct(100));
@@ -413,10 +387,7 @@ static void hide_card_bits()
   ui_show(lblHead, false);
   ui_show(lblSub, false);
   ui_show(lblEst, false);
-  ui_show(lblJob, false);
-  ui_show(progTop, false);
-  ui_show(bar, false);
-  ui_show(progFoot, false);
+  show_progress_card(progress, false);
   ui_show(queueBox, false);
   ui_show(offRow, false);
 }
@@ -430,10 +401,7 @@ static void layout_progress(bool side)
   lv_obj_set_pos(sideBox, print_px(INNER_W - kSideW), 0);
   ui_show(sideBox, side);
   hide_card_bits();
-  ui_show(lblJob, true);
-  ui_show(progTop, true);
-  ui_show(bar, true);
-  ui_show(progFoot, true);
+  show_progress_card(progress, true);
 }
 
 static void layout_message(int cardH, int y)
@@ -485,20 +453,7 @@ void panel_draw(PanelView v, const Snapshot &s)
     bool paused = v != PanelView::PrintingError;
     bool side = v == PanelView::PrintingError || v == PanelView::PausedNoAnswer;
     layout_progress(side);
-    uint32_t tone = paused ? C_PRINT_PAUSE_TEXT : C_PRINT_BLUE;
-    lv_obj_set_style_text_color(lblProgState, lv_color_hex(tone), 0);
-    say(lblProgState, paused ? "Paused" : "Printing");
-    char pctText[8];
-    snprintf(pctText, sizeof(pctText), "%d", progress_percent(s));
-    say(lblPct, pctText);
-    progress_look(bar, progress_percent(s), paused ? C_PRINT_AMBER : C_PRINT_BLUE);
-    say(lblJob, s.job);
-    format_left(buf, sizeof(buf), s);
-    say(lblLeft, buf);
-    buf[0] = 0;
-    if (s.totalLayers > 0) snprintf(buf, sizeof(buf), "Layer %d/%d", s.layer, s.totalLayers);
-    say(lblLayers, buf);
-    ui_show(lblLayers, buf[0] != 0);
+    draw_progress_card(progress, s, paused);
     if (side) {
       if (v == PanelView::PausedNoAnswer) {
         lv_obj_set_style_bg_color(sideBox, lv_color_hex(C_PRINT_LOST_BG), 0);

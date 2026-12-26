@@ -39,7 +39,7 @@ static const lv_font_t *sora_font(int weight, int mockPx)
 const lv_font_t *font_of(Text style)
 {
   switch (style) {
-  case Text::Percent:      return sora_font(700, 34);
+  case Text::Number:       return sora_font(700, 34);
   case Text::Statement:    return sora_font(700, 28);
   case Text::Question:     return sora_font(700, 24);
   case Text::Headline:     return sora_font(700, 22);

@@ -5,6 +5,7 @@
 void run_parse_tests();
 void run_requests_tests();
 void run_poller_tests();
+void run_poll_session_tests();
 void run_status_tests();
 void run_printers_tests();
 void run_filament_tests();

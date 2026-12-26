@@ -10,6 +10,7 @@ int main()
   run_parse_tests();
   run_requests_tests();
   run_poller_tests();
+  run_poll_session_tests();
   run_status_tests();
   run_printers_tests();
   run_filament_tests();

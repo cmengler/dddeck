@@ -498,6 +498,30 @@ static void test_tasks_counted_in_prints_or_grams()
   }
 }
 
+static void test_tasks_carry_what_their_screen_shows()
+{
+  const char *json = R"({"maintenance_items": [
+    {"id": 1, "interval_type": "hours", "interval_hours": 50.0, "hours_until_due": -3, "hours_since_maintenance": 53, "days_since_maintenance": null, "last_performed_at": "2026-11-02T10:00:00", "is_due": true},
+    {"id": 2, "interval_type": "days", "interval_hours": 90, "days_until_due": 78, "hours_since_maintenance": 400, "days_since_maintenance": 12, "last_performed_at": "2026-12-14T10:00:00"},
+    {"id": 3, "interval_type": "prints", "interval_hours": 200, "count_until_due": 191, "hours_since_maintenance": 7, "count_since_maintenance": 9, "last_performed_at": "2026-12-14T10:00:00"},
+    {"id": 4, "interval_type": "grams", "interval_hours": 20000, "count_until_due": 19360, "last_performed_at": null},
+    {"id": 5, "interval_type": "moons", "interval_hours": 5, "hours_since_maintenance": 4}
+  ]})";
+  Snapshot s;
+  read(json, tasks_filter, [&](JsonDocument &d) { parse_tasks(d, s); });
+  const float interval[] = {50, 200, 20000, 90, 5}, since[] = {53, 9, -1, 12, -1};
+  const int order[] = {1, 3, 4, 2, 5};
+  const bool performed[] = {true, true, false, true, false};
+  TEST_ASSERT_EQUAL_INT(5, s.taskCount);
+  for (int i = 0; i < 5; i++) {
+    TEST_ASSERT_EQUAL_INT(order[i], s.tasks[i].id);
+    TEST_ASSERT_EQUAL_FLOAT(interval[i], s.tasks[i].interval);
+    TEST_ASSERT_EQUAL_FLOAT(since[i], s.tasks[i].since);
+    TEST_ASSERT_TRUE(performed[i] == s.tasks[i].performed);
+    TEST_ASSERT_TRUE(s.tasks[i].unitKnown == (order[i] != 5));
+  }
+}
+
 static void test_long_task_names_are_kept()
 {
   const char *json = R"({"maintenance_items": [
@@ -1533,6 +1557,93 @@ static void test_due_text_in_prints_and_grams()
   expect_due(TaskUnit::Hours, 2, 0, "Due now");
   expect_due(TaskUnit::Days, 0, 0.4f, "Due today");
   expect_due(TaskUnit::Days, 2, -1, "Overdue by 1 day");
+}
+
+static Task done_task(TaskUnit unit, float interval, float since)
+{
+  Task t;
+  t.unit = unit;
+  t.interval = interval;
+  t.since = since;
+  t.left = interval - since;
+  t.performed = true;
+  return t;
+}
+
+static void expect_facts(const Task &t, const char *last, const char *repeats, int percent)
+{
+  char out[48];
+  format_last_done(out, sizeof(out), t);
+  TEST_ASSERT_EQUAL_STRING(last, out);
+  format_interval(out, sizeof(out), t);
+  TEST_ASSERT_EQUAL_STRING(repeats, out);
+  TEST_ASSERT_EQUAL_INT(percent, task_progress(t));
+}
+
+static void test_last_done_and_interval_text()
+{
+  expect_facts(done_task(TaskUnit::Hours, 50, 53), "53 print hours ago", "50 print hours", 100);
+  expect_facts(done_task(TaskUnit::Hours, 1, 1), "1 print hour ago", "1 print hour", 100);
+  expect_facts(done_task(TaskUnit::Hours, 50, 0.3f), "Under 1 print hour ago", "50 print hours", 0);
+  expect_facts(done_task(TaskUnit::Days, 90, 12), "12 days ago", "90 days", 13);
+  expect_facts(done_task(TaskUnit::Days, 1, 1.2f), "1 day ago", "1 day", 100);
+  expect_facts(done_task(TaskUnit::Days, 90, 0.8f), "Under 1 day ago", "90 days", 0);
+  expect_facts(done_task(TaskUnit::Prints, 20, 9), "9 prints ago", "20 prints", 45);
+  expect_facts(done_task(TaskUnit::Prints, 1, 1), "1 print ago", "1 print", 100);
+  expect_facts(done_task(TaskUnit::Grams, 1500, 640), "640 g ago", "1.5 kg of filament", 42);
+  expect_facts(done_task(TaskUnit::Grams, 800, 1200), "1.2 kg ago", "800 g of filament", 100);
+  for (TaskUnit unit : {TaskUnit::Hours, TaskUnit::Days, TaskUnit::Prints, TaskUnit::Grams}) {
+    char out[48];
+    format_last_done(out, sizeof(out), done_task(unit, 500, 0));
+    TEST_ASSERT_EQUAL_STRING("Just now", out);
+  }
+}
+
+static void test_last_done_and_interval_when_not_known()
+{
+  Task t = done_task(TaskUnit::Hours, 50, 53);
+  t.performed = false; // counted from when the printer was added: due, but never done
+  expect_facts(t, "Not recorded", "50 print hours", 100);
+
+  expect_facts(done_task(TaskUnit::Days, 0, 12), "12 days ago", "Not set", -1);
+
+  t = done_task(TaskUnit::Prints, 20, 9);
+  t.since = -1; // an older server: worked out from the interval and what is left
+  expect_facts(t, "9 prints ago", "20 prints", 45);
+  t.left = 25; // more left than there is
+  expect_facts(t, "Just now", "20 prints", 0);
+  t.timed = false;
+  expect_facts(t, "Not recorded", "20 prints", -1);
+
+  t = done_task(TaskUnit::Hours, 50, 10);
+  t.unitKnown = false;
+  expect_facts(t, "Not recorded", "Not set", -1);
+}
+
+static void test_open_task_is_followed_by_id()
+{
+  Snapshot s;
+  s.tasksKnown = true;
+  s.taskCount = 3;
+  for (int i = 0; i < 3; i++) {
+    s.tasks[i] = done_task(TaskUnit::Hours, 100, 95 - 10 * i);
+    s.tasks[i].id = 7 + i;
+  }
+  Task open = s.tasks[0];
+  std::swap(s.tasks[0], s.tasks[2]); // done, and so last
+  s.tasks[2].since = 0;
+  TEST_ASSERT_TRUE(task_refresh(open, s));
+  TEST_ASSERT_EQUAL_INT(7, open.id);
+  TEST_ASSERT_EQUAL_FLOAT(0, open.since);
+
+  s.tasksKnown = false; // a read that failed says nothing about the task
+  s.taskCount = 0;
+  TEST_ASSERT_TRUE(task_refresh(open, s));
+  TEST_ASSERT_EQUAL_INT(7, open.id);
+
+  s.tasksKnown = true;
+  s.taskCount = 2; // without it
+  TEST_ASSERT_FALSE(task_refresh(open, s));
 }
 
 static void test_task_counts()
@@ -3254,6 +3365,7 @@ int main()
   RUN_TEST(test_tasks_sorted_by_urgency);
   RUN_TEST(test_tasks_without_a_time_go_last);
   RUN_TEST(test_tasks_counted_in_prints_or_grams);
+  RUN_TEST(test_tasks_carry_what_their_screen_shows);
   RUN_TEST(test_long_task_names_are_kept);
   RUN_TEST(test_tasks_close_together_keep_their_order);
   RUN_TEST(test_tasks_keep_the_most_urgent_when_too_many);
@@ -3298,6 +3410,9 @@ int main()
   RUN_TEST(test_durations);
   RUN_TEST(test_due_text);
   RUN_TEST(test_due_text_in_prints_and_grams);
+  RUN_TEST(test_last_done_and_interval_text);
+  RUN_TEST(test_last_done_and_interval_when_not_known);
+  RUN_TEST(test_open_task_is_followed_by_id);
   RUN_TEST(test_task_counts);
   RUN_TEST(test_a_sent_job_shows_until_the_printer_takes_it_up);
   RUN_TEST(test_status_lists_the_slots);

@@ -14,7 +14,11 @@ struct Task {
   char name[48] = "";
   uint8_t level = 0;  // 0 fine, 1 due soon, 2 due
   TaskUnit unit = TaskUnit::Hours;
-  bool timed = true;  // false when Bambuddy didn't say how much is left: `left` and `unit` mean nothing then
+  bool timed = true;  // false when Bambuddy didn't say how much is left: `left` means nothing then
+  bool unitKnown = true; // false for a unit this panel doesn't know: `unit` and the numbers in it mean nothing then
+  bool performed = false; // it has been done at least once
+  float interval = 0; // in `unit`; 0 when Bambuddy gave none
+  float since = -1;   // in `unit`, since it was last done; -1 when Bambuddy didn't say
 };
 
 static const int MAX_TASKS = 12;

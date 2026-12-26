@@ -12,7 +12,7 @@
 #include "ui/components/header.h"
 #include "ui/components/icon_button.h"
 #include "ui/components/pager.h"
-#include "ui/components/pill.h"
+#include "ui/components/printer_tile.h"
 #include "ui/components/swatch.h"
 #include "ui/button.h"
 #include "ui/command.h"
@@ -173,19 +173,12 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
     if (r.printers[i].id == current) page = i / TILES;
   findCurrent = false;
   const int pages = pages_for(r.count, TILES);
-  const int w = (list_width(pages) - GAP) / 2, h = (BODY_H - GAP) / 2;
   if (!r.count) list_note(b, INNER_W, r.known ? "Bambuddy has no printers." : "The printers haven't been read yet.");
   for (int i = 0; i < TILES && page * TILES + i < r.count; i++) {
     const PrinterCard &p = r.printers[page * TILES + i];
-    lv_obj_t *c = card(b, i % 2 * (w + GAP), i / 2 * (h + GAP), w, h, p.id == current);
-    lv_obj_set_style_pad_hor(c, print_px(12), 0);
-    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(c, print_px(3), 0);
-    text(c, Text::Title, C_TEXT, p.name, true);
-    text(c, Text::Caption, C_PRINT_DIM, p.model, true);
-    printer_pill(c, p.pill);
-    on_tap(c, printer_tap, p.id);
+    PrinterTile t = make_printer_tile(b, i);
+    draw_printer_tile(t, i, pages, p, p.id == current, false);
+    on_tap(t.box, printer_tap, p.id);
   }
   make_pager(pager, b, page_fire);
   draw_pager(pager, page, pages);

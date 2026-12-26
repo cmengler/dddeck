@@ -6,10 +6,10 @@
 #include "ui/panel.h"
 #include "ui/button_kind.h"
 #include "ui/format.h"
-#include "ui/components/card.h"
 #include "ui/components/header.h"
 #include "ui/components/icon_button.h"
 #include "ui/components/pager.h"
+#include "ui/components/printer_tile.h"
 #include "ui/backlight.h"
 #include "ui/button.h"
 #include "ui/command.h"
@@ -21,35 +21,16 @@
 #include <cstdio>
 #include <cstring>
 
-static const int MARGIN = 8;
-static const int CARD_GAP = 8;
-static const int RAIL_GAP = 8; // on both sides of the page buttons
-
-static lv_obj_t *listBox = nullptr;
-static lv_obj_t *lblEmpty;
-static lv_obj_t *row[PRINTER_PAGE], *lblName[PRINTER_PAGE], *lblModel[PRINTER_PAGE];
-static lv_obj_t *lblState[PRINTER_PAGE], *lblPct[PRINTER_PAGE], *bar[PRINTER_PAGE];
+static lv_obj_t *box = nullptr;
+static lv_obj_t *lblCount, *lblEmpty;
+static PrinterTile tile[PRINTER_PAGE];
 static UiButton btnBack, btnHome;
 static Pager pager;
 static int page = 0;
 static int highlightId = 0; // the printer being managed, outlined on the list
 static int openingId = 0;   // a tap is waiting for this printer's first status
-static int rowId[PRINTER_PAGE];
+static int tileId[PRINTER_PAGE];
 static Roster roster;
-
-static const lv_font_t *cardPctFont = nullptr; // the percent while printing
-static int cardInner = 0;                      // the width the percent and the state word share
-
-static int rail_x() { return ui.uw - RAIL_GAP - TARGET; }
-static int body_top() { return MARGIN + 40; } // room for Back to Home
-static int body_h() { return ui.uh - body_top() - MARGIN; }
-
-static int text_w(const char *text, const lv_font_t *font)
-{
-  lv_point_t size;
-  lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-  return size.x;
-}
 
 static void back_fire(UiButton &)
 {
@@ -76,13 +57,13 @@ static void page_fire(UiButton &b)
   ui_redraw_soon();
 }
 
-static void row_fire(lv_event_t *e)
+static void tile_fire(lv_event_t *e)
 {
   // A dimmed list brightens, and this tap still opens the printer. Waking is not a separate press.
   ui_touch_wakes();
-  int slot = (int)(intptr_t)lv_event_get_user_data(e);
-  if (slot < 0 || slot >= PRINTER_PAGE || rowId[slot] <= 0) return;
-  highlightId = openingId = rowId[slot];
+  const int id = tileId[(int)(intptr_t)lv_event_get_user_data(e)];
+  if (id <= 0) return;
+  highlightId = openingId = id;
   ui_cancel_pending();
   panel_select_printer(openingId);
   ui_redraw_soon();
@@ -131,152 +112,24 @@ static void open()
 static void close(bool)
 {
   openingId = 0;
-  if (!listBox) return;
-  lv_obj_delete(listBox);
-  listBox = nullptr;
+  if (!box) return;
+  lv_obj_delete(box);
+  box = nullptr;
 }
 
 static void build()
 {
-  if (listBox) return;
-  listBox = make_screen();
-
-  make_symbol(btnHome, listBox, LV_SYMBOL_LEFT, home_fire, 0, PAD, PAD, BACK_W, HEAD_H);
-
-  const int railX = rail_x();
-  const int bodyTop = body_top();
-  const int bodyH = body_h();
-  make_pager(pager, part(listBox, PAD, TOP, INNER_W, BODY_H), page_fire);
-
-  const int cardW = (railX - RAIL_GAP - MARGIN - CARD_GAP) / 2;
-  const int cardH = (bodyH - CARD_GAP) / 2;
-  const int padY = px(8);
-  const int padX = px(4); // the rail gaps narrowed the card; this keeps the model on one line
-  const int innerW = px(cardW) - padX * 2;
-  const int barH = px(6);
-  // The large percent when the card has room for it under the name and model; otherwise the
-  // middle size, so a 320-wide panel does not stack the lines into each other.
-  int room = px(cardH) - padY * 2 - lv_font_get_line_height(ui.small) * 2 - px(4) - barH - px(4);
-  const lv_font_t *pctFont = lv_font_get_line_height(ui.large) <= room ? ui.large : ui.medium;
-  cardPctFont = pctFont;
-  cardInner = innerW;
-
+  if (box) return;
+  box = make_screen();
+  lblCount = make_header(box, btnHome, header_props("Printers", home_fire)).sub;
+  lv_obj_t *body = part(box, PAD, TOP, INNER_W, BODY_H);
   for (int i = 0; i < PRINTER_PAGE; i++) {
-    int col = i % 2, line = i / 2;
-    lv_obj_t *r = row[i] = ui_plain(listBox);
-    lv_obj_set_pos(r, px(MARGIN + col * (cardW + CARD_GAP)), px(bodyTop + line * (cardH + CARD_GAP)));
-    lv_obj_set_size(r, px(cardW), px(cardH));
-    lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(r, px(8), 0);
-    lv_obj_set_style_border_width(r, px(2), 0);
-    lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(r, row_fire, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-
-    lblName[i] = ui_label(r, ui.small, C_TEXT, 0, 0, 0);
-    lv_obj_set_pos(lblName[i], padX, padY);
-    lv_obj_set_width(lblName[i], innerW);
-
-    lblModel[i] = ui_label(r, ui.small, C_DIM, 0, 0, 0);
-    lv_obj_set_pos(lblModel[i], padX, padY + lv_font_get_line_height(ui.small));
-    lv_obj_set_width(lblModel[i], innerW);
-
-    int pctY = px(cardH) - padY - barH - px(4) - lv_font_get_line_height(pctFont);
-    lblPct[i] = ui_label(r, pctFont, C_TEXT, 0, 0, 0);
-    lv_obj_set_pos(lblPct[i], padX, pctY);
-    lv_obj_set_width(lblPct[i], LV_SIZE_CONTENT);
-
-    // "Paused" or "Error" sits on the percent's line, at the right, so the name keeps the
-    // whole width of the card. Width follows the word, so the two labels do not cover each other.
-    lblState[i] = ui_label(r, ui.small, C_TEXT, 0, 0, 0);
-    lv_obj_set_width(lblState[i], LV_SIZE_CONTENT);
-
-    bar[i] = lv_bar_create(r);
-    // Children sit inside the border, so the width is the content width minus the same inset
-    // on both sides. Using the full card here left the track flush with the right edge.
-    int contentW = px(cardW) - px(2) * 2;
-    lv_obj_set_pos(bar[i], padX, px(cardH) - padY - barH);
-    lv_obj_set_size(bar[i], contentW - padX * 2, barH);
-    lv_bar_set_range(bar[i], 0, 100);
-    lv_obj_set_style_bg_color(bar[i], lv_color_hex(C_CHIP), LV_PART_MAIN);
-    lv_obj_set_style_radius(bar[i], px(3), LV_PART_MAIN);
-    lv_obj_set_style_radius(bar[i], px(3), LV_PART_INDICATOR);
-    lv_obj_remove_flag(bar[i], LV_OBJ_FLAG_CLICKABLE);
+    tile[i] = make_printer_tile(body, i);
+    lv_obj_add_flag(tile[i].box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(tile[i].box, tile_fire, LV_EVENT_CLICKED, (void *)(intptr_t)i);
   }
-
-  lblEmpty = ui_label(listBox, ui.small, C_DIM, MARGIN, body_top(), rail_x() - RAIL_GAP - MARGIN);
-  lv_obj_add_flag(lblEmpty, LV_OBJ_FLAG_HIDDEN);
-}
-
-static void style_card(int slot, const PrinterCard &card, bool on)
-{
-  lv_obj_set_style_bg_color(row[slot], lv_color_hex(on ? C_ROW_ON : C_ROW), 0);
-  // The border stays, in the card's own colour when it is not the selected printer, so the text
-  // does not jump when the outline appears.
-  lv_obj_set_style_border_color(row[slot], lv_color_hex(on ? C_BLUE : C_ROW), 0);
-
-  uint32_t nameColor = C_TEXT;
-  const char *state = "";
-  uint32_t stateColor = C_TEXT;
-  char pct[8] = "";
-  uint32_t pctColor = C_TEXT;
-  bool barOn = false;
-  uint32_t barColor = C_BAR;
-  int shown = (int)card.progress;
-  if (shown < 0) shown = 0;
-  if (shown > 100) shown = 100;
-
-  switch (card.pill) {
-  case PrinterPill::Printing:
-    snprintf(pct, sizeof(pct), "%d%%", shown);
-    barOn = true;
-    barColor = C_BAR;
-    break;
-  case PrinterPill::Paused:
-    state = "Paused";
-    stateColor = C_WARN_TEXT;
-    snprintf(pct, sizeof(pct), "%d%%", shown);
-    pctColor = C_WARN_TEXT;
-    barOn = true;
-    barColor = C_WARN_TEXT;
-    break;
-  case PrinterPill::Error:
-    state = "Error";
-    stateColor = C_BAD_TEXT;
-    break;
-  case PrinterPill::Offline:
-    nameColor = C_DIM;
-    break;
-  case PrinterPill::Idle:
-    break;
-  }
-
-  lv_obj_set_style_text_color(lblName[slot], lv_color_hex(nameColor), 0);
-  lv_label_set_text(lblName[slot], card.name[0] ? card.name : "Printer");
-  lv_label_set_text(lblModel[slot], card.model);
-  ui_show(lblModel[slot], card.model[0] != 0);
-  lv_obj_set_style_text_color(lblState[slot], lv_color_hex(stateColor), 0);
-  lv_label_set_text(lblState[slot], state);
-  ui_show(lblState[slot], state[0] != 0);
-  // The large percent when it fits beside "Paused"; the small one when the card is too narrow
-  // for both, so the two words stay apart.
-  const lv_font_t *font = cardPctFont;
-  if (state[0] && pct[0] && text_w(pct, font) + text_w(state, ui.small) + px(8) > cardInner)
-    font = ui.small;
-  lv_obj_set_style_text_font(lblPct[slot], font, 0);
-  lv_obj_set_height(lblPct[slot], lv_font_get_line_height(font));
-  lv_obj_set_style_text_color(lblPct[slot], lv_color_hex(pctColor), 0);
-  lv_label_set_text(lblPct[slot], pct);
-  ui_show(lblPct[slot], pct[0] != 0);
-  const int lift = -(px(8) + px(6) + px(4));
-  lv_obj_update_layout(lblPct[slot]);
-  lv_obj_update_layout(lblState[slot]);
-  lv_obj_align(lblPct[slot], LV_ALIGN_BOTTOM_LEFT, px(4), lift);
-  lv_obj_align(lblState[slot], LV_ALIGN_BOTTOM_RIGHT, -px(4), lift);
-  ui_show(bar[slot], barOn);
-  if (barOn) {
-    lv_obj_set_style_bg_color(bar[slot], lv_color_hex(barColor), LV_PART_INDICATOR);
-    lv_bar_set_value(bar[slot], shown, LV_ANIM_OFF);
-  }
+  make_pager(pager, body, page_fire);
+  lblEmpty = text(body, Text::Hint, C_PRINT_DIM, "");
 }
 
 static void draw(const Snapshot &, const Roster &)
@@ -286,17 +139,23 @@ static void draw(const Snapshot &, const Roster &)
   page = w.page;
   draw_pager(pager, w.page, w.pages);
 
+  char line[24] = "";
+  if (roster.count) snprintf(line, sizeof(line), roster.count == 1 ? "%d printer" : "%d printers", roster.count);
+  say(lblCount, line);
   ui_show(lblEmpty, roster.count == 0);
-  if (roster.count == 0) lv_label_set_text(lblEmpty, roster.known ? "No printers." : "Asking Bambuddy...");
+  if (roster.count == 0) say(lblEmpty, roster.known ? "No printers." : "Asking Bambuddy...");
 
-  for (int slot = 0; slot < PRINTER_PAGE; slot++) {
-    bool on = slot < w.count;
-    ui_show(row[slot], on);
-    rowId[slot] = 0;
+  for (int i = 0; i < PRINTER_PAGE; i++) {
+    const bool on = i < w.count;
+    ui_show(tile[i].box, on);
+    tileId[i] = 0;
     if (!on) continue;
-    const PrinterCard &card = roster.printers[w.first + slot];
-    rowId[slot] = card.id;
-    style_card(slot, card, card.id == highlightId || card.id == openingId);
+    const PrinterCard &p = roster.printers[w.first + i];
+    tileId[i] = p.id;
+    const bool picked = p.id == highlightId || p.id == openingId;
+    draw_printer_tile(tile[i], i, w.pages, p, picked, true);
+    if (picked) paint(tile[i].box, C_INFO_BG, C_PRINT_BLUE, CARD_R);
+    ui_show(tile[i].pill, p.pill == PrinterPill::Paused || p.pill == PrinterPill::Error);
   }
 }
 

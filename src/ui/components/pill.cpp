@@ -20,14 +20,19 @@ void pill_look(lv_obj_t *pill, lv_obj_t *label, uint32_t bg, uint32_t ink)
   lv_obj_set_style_text_color(label, lv_color_hex(ink), 0);
 }
 
-void printer_pill(lv_obj_t *parent, PrinterPill pill)
+void printer_pill_look(lv_obj_t *pill, lv_obj_t *label, PrinterPill state)
 {
   static const struct {
     const char *text;
     uint32_t bg, ink;
-  } state[] = {{"Printing", C_INFO_BG, C_INFO_TEXT}, {"Paused", C_PRINT_LOST_BG, C_PRINT_PAUSE_TEXT}, {"Error", C_PRINT_ERR_BG, C_PRINT_STOP_TEXT},
-               {"Idle", C_GOOD_BG, C_PRINT_OK}, {"Offline", C_PRINT_LOST_BG, C_PRINT_PAUSE_TEXT}}; // in the order of PrinterPill
+  } look[] = {{"Printing", C_INFO_BG, C_INFO_TEXT}, {"Paused", C_PRINT_LOST_BG, C_PRINT_PAUSE_TEXT}, {"Error", C_PRINT_ERR_BG, C_PRINT_STOP_TEXT},
+              {"Idle", C_GOOD_BG, C_PRINT_OK}, {"Offline", C_PRINT_LOST_BG, C_PRINT_PAUSE_TEXT}}; // in the order of PrinterPill
+  say(label, look[(int)state].text);
+  pill_look(pill, label, look[(int)state].bg, look[(int)state].ink);
+}
+
+void printer_pill(lv_obj_t *parent, PrinterPill pill)
+{
   lv_obj_t *label, *o = make_pill(parent, label);
-  lv_label_set_text(label, state[(int)pill].text);
-  pill_look(o, label, state[(int)pill].bg, state[(int)pill].ink);
+  printer_pill_look(o, label, pill);
 }

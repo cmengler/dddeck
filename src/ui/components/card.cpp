@@ -3,8 +3,13 @@
 lv_obj_t *card(lv_obj_t *parent, int x, int y, int w, int h, bool picked)
 {
   lv_obj_t *o = part(parent, x, y, w, h);
-  paint(o, picked ? C_PICKED : C_PRINT_CARD, picked ? C_PRINT_TEAL : C_PRINT_LINE, CARD_R);
+  card_look(o, picked);
   return o;
+}
+
+void card_look(lv_obj_t *box, bool picked)
+{
+  paint(box, picked ? C_PICKED : C_PRINT_CARD, picked ? C_PRINT_TEAL : C_PRINT_LINE, CARD_R);
 }
 
 lv_obj_t *list_row(lv_obj_t *parent, int x, int y, int w, int h, int pad, int gap, bool picked)

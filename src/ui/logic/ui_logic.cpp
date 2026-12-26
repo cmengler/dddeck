@@ -449,6 +449,13 @@ void format_remaining(char *out, size_t size, int grams)
   else snprintf(out, size, "%d g left", grams);
 }
 
+int slot_index(const Snapshot &s, int code)
+{
+  for (int i = 0; i < s.slotCount; i++)
+    if (slot_code(s.slots[i].ams, s.slots[i].tray) == code) return i;
+  return -1;
+}
+
 const Assignment *assignment_of(const Snapshot &s, const Slot &slot)
 {
   for (int i = 0; i < s.assignedCount; i++)

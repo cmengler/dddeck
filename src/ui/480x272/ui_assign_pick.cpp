@@ -14,7 +14,7 @@
 #include <strings.h>
 
 static const int ROWS = 4, TILES = 4, GRID_COLS = 3, GRID = 12;
-static const int RAIL_W = 48, ARROW_H = 56, LIST_W = INNER_W - RAIL_W - 8, GAP = 6;
+static const int GAP = 6;
 static const int KEY_W = 48; // the button that opens the number pad
 static const int MAX_MATERIALS = 3 * GRID - 1; // with "All materials"
 
@@ -126,24 +126,6 @@ static int pages_for(int total, int each)
   return pages;
 }
 
-static void arrow(int i, lv_obj_t *parent, const char *symbol, int x, int y, int w, int h, bool on)
-{
-  make_symbol(btnPage[i], parent, symbol, page_fire, i ? 1 : -1, x, y, w, h);
-  ui_button_enable(btnPage[i], on);
-  quiet_look(btnPage[i], on ? C_TEXT : C_CARET_OFF);
-}
-
-static void rail(lv_obj_t *b, int pages)
-{
-  const int x = INNER_W - RAIL_W;
-  arrow(0, b, LV_SYMBOL_UP, x, 0, RAIL_W, ARROW_H, page > 0);
-  arrow(1, b, LV_SYMBOL_DOWN, x, BODY_H - ARROW_H, RAIL_W, ARROW_H, page + 1 < pages);
-  char line[16];
-  snprintf(line, sizeof(line), "%d/%d", page + 1, pages);
-  lv_obj_t *middle = part(b, x, ARROW_H, RAIL_W, BODY_H - 2 * ARROW_H);
-  lv_obj_center(text(middle, 600, 12, C_PRINT_DIM, line));
-}
-
 static lv_obj_t *head()
 {
   lv_obj_t *h = part(box, PAD, PAD, INNER_W, HEAD_H);
@@ -159,15 +141,6 @@ static lv_obj_t *titles(const char *title, const char *sub)
   text(names, 700, 17, C_TEXT, title, true);
   text(names, 400, 11, C_PRINT_DIM, sub, true);
   return h;
-}
-
-static void note(lv_obj_t *b, int w, const char *line)
-{
-  lv_obj_t *o = part(b, 0, 0, w, BODY_H);
-  paint(o, C_PRINT_BG, C_PRINT_TRACK, 12);
-  lv_obj_t *l = middle(words(o, 400, 12, C_PRINT_DIM));
-  lv_label_set_text(l, line);
-  lv_obj_center(l);
 }
 
 // Why there are no spools to show; null when there are.
@@ -189,7 +162,7 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
   findCurrent = false;
   const int pages = pages_for(r.count, TILES);
   const int w = (LIST_W - GAP) / 2, h = (BODY_H - GAP) / 2;
-  if (!r.count) note(b, LIST_W, r.known ? "Bambuddy has no printers." : "The printers haven't been read yet.");
+  if (!r.count) list_note(b, LIST_W, r.known ? "Bambuddy has no printers." : "The printers haven't been read yet.");
   for (int i = 0; i < TILES && page * TILES + i < r.count; i++) {
     const PrinterCard &p = r.printers[page * TILES + i];
     lv_obj_t *c = card(b, i % 2 * (w + GAP), i / 2 * (h + GAP), w, h, p.id == current);
@@ -202,7 +175,7 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
     printer_pill(c, p.pill);
     on_tap(c, printer_tap, p.id);
   }
-  rail(b, pages);
+  page_rail(btnPage, b, page_fire, page, pages);
 }
 
 static void symbol_button(lv_obj_t *h, int x, const lv_image_dsc_t *icon, TapFn fn)
@@ -269,7 +242,7 @@ static void draw_spools(lv_obj_t *b)
   spools_at(0, 0, total);
   const int pages = pages_for(total, ROWS);
   const int got = why ? 0 : spools_at(page * ROWS, ROWS, total);
-  if (!got) note(b, LIST_W, why ? why : number ? "No spool with this number." : "No spools match. Change material or colour.");
+  if (!got) list_note(b, LIST_W, why ? why : number ? "No spool with this number." : "No spools match. Change material or colour.");
   const int gap = 4, rowH = (BODY_H - (ROWS - 1) * gap) / ROWS;
   for (int i = 0; i < got; i++) {
     const Spool &sp = shown[i];
@@ -277,11 +250,7 @@ static void draw_spools(lv_obj_t *b)
     lv_obj_set_style_radius(r, print_px(10), 0);
     lv_obj_set_style_pad_hor(r, print_px(10), 0);
     in_a_row(r, 12);
-    lv_obj_t *swatch = part(r, 0, 0, 28, 28);
-    paint(swatch, sp.rgb, C_CARET_OFF, 14);
-    lv_obj_t *hole = part(swatch, 0, 0, 8, 8);
-    paint(hole, C_PRINT_CARD, C_PRINT_CARD, 4);
-    lv_obj_center(hole);
+    spool_swatch(r, sp.rgb);
     lv_obj_t *names = column(r, 0);
     char line[48];
     text(names, 700, 14, C_TEXT, sp.name, true);
@@ -293,7 +262,7 @@ static void draw_spools(lv_obj_t *b)
     }
     on_tap(r, spool_tap, i);
   }
-  rail(b, pages);
+  page_rail(btnPage, b, page_fire, page, pages);
 }
 
 static void choice(lv_obj_t *b, int cell, const char *name, int count, bool picked, const uint32_t *rgb, TapFn fn, int index)
@@ -319,7 +288,7 @@ static void choice(lv_obj_t *b, int cell, const char *name, int count, bool pick
 static void draw_materials(lv_obj_t *b)
 {
   lv_obj_t *h = titles("Material", "Number of spools of each");
-  if (const char *why = not_ready()) return note(b, INNER_W, why);
+  if (const char *why = not_ready()) return list_note(b, INNER_W, why);
   materialCount = bambuddy_spool_materials(materials, MAX_MATERIALS);
   const int pages = pages_for(materialCount + 1, GRID);
   int none[SPOOL_COLOURS];
@@ -330,15 +299,15 @@ static void draw_materials(lv_obj_t *b)
            strcasecmp(name, material) == 0, nullptr, material_tap, at);
   }
   if (pages > 1) { // more than a screenful is rare: the arrows only come then
-    arrow(0, h, LV_SYMBOL_UP, INNER_W - 96, 0, 44, HEAD_H, page > 0);
-    arrow(1, h, LV_SYMBOL_DOWN, INNER_W - 44, 0, 44, HEAD_H, page + 1 < pages);
+    page_arrow(btnPage[0], h, LV_SYMBOL_UP, page_fire, -1, INNER_W - 96, 0, 44, HEAD_H, page > 0);
+    page_arrow(btnPage[1], h, LV_SYMBOL_DOWN, page_fire, 1, INNER_W - 44, 0, 44, HEAD_H, page + 1 < pages);
   }
 }
 
 static void draw_colours(lv_obj_t *b)
 {
   titles("Colour", material[0] ? material : "All materials");
-  if (const char *why = not_ready()) return note(b, INNER_W, why);
+  if (const char *why = not_ready()) return list_note(b, INNER_W, why);
   int count[SPOOL_COLOURS];
   const int all = bambuddy_spool_colours(material, count);
   choice(b, 0, "All colours", all, colour == ANY_COLOUR, nullptr, colour_tap, 0);
@@ -349,7 +318,7 @@ static void draw_colours(lv_obj_t *b)
 static void draw_number(lv_obj_t *b)
 {
   titles("Find by number", "Type the number written on the spool");
-  if (const char *why = not_ready()) return note(b, INNER_W, why);
+  if (const char *why = not_ready()) return list_note(b, INNER_W, why);
   Spool first;
   int total;
   bambuddy_spools_numbered(typed, 0, &first, 1, total);

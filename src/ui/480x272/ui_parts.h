@@ -4,6 +4,8 @@
 
 static const uint32_t C_PICKED = 0x12262A; // behind what is chosen, with a teal border
 static const int PAD = 8, HEAD_H = 40, TOP = 54, BODY_H = 210, INNER_W = 464;
+// A list of rows or cards, with the page buttons on its right.
+static const int RAIL_W = 48, ARROW_H = 56, LIST_W = INNER_W - RAIL_W - 8;
 
 struct IconButton {
   UiButton b;
@@ -32,4 +34,8 @@ void on_tap(lv_obj_t *o, TapFn fn, int index); // cards, tiles, rows: what is no
 lv_obj_t *text(lv_obj_t *parent, int weight, int size, uint32_t color, const char *s, bool wide = false);
 lv_obj_t *column(lv_obj_t *parent, int gap); // takes what width its row leaves
 lv_obj_t *card(lv_obj_t *parent, int x, int y, int w, int h, bool picked);
+void page_arrow(UiButton &b, lv_obj_t *parent, const char *symbol, void (*fire)(UiButton &), int tag, int x, int y, int w, int h, bool on);
+void page_rail(UiButton (&b)[2], lv_obj_t *parent, void (*fire)(UiButton &), int page, int pages); // tag: -1 back, 1 on
+lv_obj_t *spool_swatch(lv_obj_t *parent, uint32_t rgb);
+void list_note(lv_obj_t *parent, int w, const char *line); // a box instead of the rows
 void printer_pill(lv_obj_t *parent, PrinterPill pill);

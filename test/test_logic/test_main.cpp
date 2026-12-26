@@ -21,6 +21,7 @@
 #include "touch_cal.h"
 #include "nfc_tag.h"
 #include "ui/logic/ui_assign.h"
+#include "ui/logic/ui_filament.h"
 #include "ui/logic/ui_logic.h"
 #include "ui/logic/ui_queue.h"
 #include "ui/logic/ui_jobedit.h"
@@ -3339,6 +3340,324 @@ static void test_pn532_answers()
   TEST_ASSERT_EQUAL_INT(-1, pn532_answer(busy, sizeof(busy), out, sizeof(out)));
 }
 
+// ---------------------------------------------------------------- filament
+
+// A1 with spool 12, A2 filament only, A3 empty, A4 something the printer doesn't name, an AMS HT
+// and the external holder.
+static Snapshot six_slots()
+{
+  Snapshot s;
+  s.seq = 5;
+  s.printerId = 1;
+  s.reachable = true;
+  s.httpCode = 200;
+  snprintf(s.name, sizeof(s.name), "X1C");
+  const int where[][2] = {{0, 0}, {0, 1}, {0, 2}, {0, 3}, {128, 0}, {EXTERNAL_AMS, 0}};
+  const char *types[] = {"PETG", "PLA", "", "", "ABS", "TPU"};
+  for (int i = 0; i < 6; i++) {
+    Slot &slot = s.slots[s.slotCount++];
+    slot.ams = (uint8_t)where[i][0];
+    slot.tray = (uint8_t)where[i][1];
+    snprintf(slot.type, sizeof(slot.type), "%s", types[i]);
+    slot.empty = i == 2;
+    slot.rgb = 0x112233;
+  }
+  s.assignedKnown = true;
+  s.assignedCount = 1;
+  s.assigned[0].spoolId = 12;
+  s.assigned[0].remainG = 640;
+  snprintf(s.assigned[0].name, sizeof(s.assigned[0].name), "Prusament Galaxy Black");
+  return s;
+}
+
+static void test_filament_rows()
+{
+  Snapshot s = six_slots();
+  SlotRow r;
+  resolve_slot_row(s, s.slots[0], r);
+  TEST_ASSERT_EQUAL_STRING("A1", r.slot);
+  TEST_ASSERT_EQUAL_STRING("Prusament Galaxy Black", r.line1);
+  TEST_ASSERT_EQUAL_STRING("#12 \xC2\xB7 PETG \xC2\xB7 640 g left", r.line2);
+  TEST_ASSERT_TRUE(r.assigned && r.swatch && r.live && !r.dim);
+  TEST_ASSERT_EQUAL_HEX32(0x112233, r.rgb);
+
+  resolve_slot_row(s, s.slots[1], r);
+  TEST_ASSERT_EQUAL_STRING("PLA", r.line1);
+  TEST_ASSERT_EQUAL_STRING("No spool assigned", r.line2);
+  TEST_ASSERT_TRUE(!r.assigned && r.swatch && r.live && !r.dim);
+
+  resolve_slot_row(s, s.slots[2], r);
+  TEST_ASSERT_EQUAL_STRING("Empty", r.line1);
+  TEST_ASSERT_EQUAL_STRING("No spool assigned", r.line2);
+  TEST_ASSERT_TRUE(!r.assigned && !r.swatch && r.live && r.dim);
+
+  resolve_slot_row(s, s.slots[3], r); // the printer didn't say that it is empty
+  TEST_ASSERT_EQUAL_STRING("Unknown", r.line1);
+  TEST_ASSERT_FALSE(r.swatch);
+  resolve_slot_row(s, s.slots[4], r);
+  TEST_ASSERT_EQUAL_STRING("HT-A", r.slot);
+  resolve_slot_row(s, s.slots[5], r);
+  TEST_ASSERT_EQUAL_STRING("Ext", r.slot);
+
+  // What isn't known of a spool is left out.
+  s.assigned[0].remainG = -1;
+  resolve_slot_row(s, s.slots[0], r);
+  TEST_ASSERT_EQUAL_STRING("#12 \xC2\xB7 PETG", r.line2);
+  s.slots[0].type[0] = s.assigned[0].name[0] = 0;
+  resolve_slot_row(s, s.slots[0], r);
+  TEST_ASSERT_EQUAL_STRING("Spool 12", r.line1);
+  TEST_ASSERT_EQUAL_STRING("#12", r.line2);
+  TEST_ASSERT_TRUE(r.assigned && !r.swatch);
+  s.assigned[0].remainG = 0;
+  resolve_slot_row(s, s.slots[0], r);
+  TEST_ASSERT_EQUAL_STRING("#12 \xC2\xB7 Empty", r.line2);
+}
+
+static void test_filament_rows_before_assignments_are_known()
+{
+  Snapshot s = six_slots();
+  s.assignedKnown = false;
+  s.assignedCount = 0;
+  SlotRow r;
+  for (int i = 0; i < s.slotCount; i++) {
+    resolve_slot_row(s, s.slots[i], r);
+    TEST_ASSERT_EQUAL_STRING("", r.line2);
+    TEST_ASSERT_FALSE(r.live);
+  }
+  resolve_slot_row(s, s.slots[0], r);
+  TEST_ASSERT_EQUAL_STRING("PETG", r.line1);
+}
+
+static void test_filament_subtitle_and_pages()
+{
+  Snapshot s = six_slots();
+  char out[64];
+  filament_subtitle(out, sizeof(out), s);
+  TEST_ASSERT_EQUAL_STRING("X1C \xC2\xB7 1 of 6 slots assigned", out);
+  s.assignedKnown = false;
+  filament_subtitle(out, sizeof(out), s);
+  TEST_ASSERT_EQUAL_STRING("X1C", out);
+  s.assignedKnown = true;
+  s.slotCount = 0;
+  filament_subtitle(out, sizeof(out), s);
+  TEST_ASSERT_EQUAL_STRING("X1C", out);
+
+  PrinterWindow w = printer_window(6, 1); // the list turns pages as the printer list does
+  TEST_ASSERT_EQUAL_INT(2, w.pages);
+  TEST_ASSERT_EQUAL_INT(4, w.first);
+  TEST_ASSERT_EQUAL_INT(2, w.count);
+  TEST_ASSERT_TRUE(w.up && !w.down);
+
+  TEST_ASSERT_FALSE(filament_unread(s, 1));
+  TEST_ASSERT_TRUE(filament_unread(s, 2)); // still the printer before
+  s.seq = 0;
+  TEST_ASSERT_TRUE(filament_unread(s, 1));
+}
+
+static void show(const AssignPicks &p, const Snapshot &s, AssignOut &o, bool assigning = false, bool removing = false)
+{
+  static AssignIn in;
+  assign_input(p, s, assigning, removing, in);
+  resolveAssign(in, o);
+}
+
+static void test_assign_from_a_slot_keeps_it()
+{
+  const Snapshot s = six_slots();
+  AssignPicks p;
+  AssignOut o;
+  assign_begin(p, 1, slot_code(128, 0), 4);
+  show(p, s, o);
+  TEST_ASSERT_EQUAL_INT(1, o.page); // the slot's own
+  TEST_ASSERT_TRUE(o.tiles[0].selected);
+  TEST_ASSERT_TRUE(o.printerFilled);
+  TEST_ASSERT_FALSE(o.spoolFilled);
+  TEST_ASSERT_EQUAL_STRING("Pick a spool", o.button);
+
+  assign_choose_spool(p);
+  show(p, s, o);
+  TEST_ASSERT_EQUAL_STRING("Assign to slot HT-A", o.button);
+  TEST_ASSERT_TRUE(o.btnEnabled);
+  assign_choose_spool(p); // another one
+  assign_choose_printer(p, 1); // and the same printer again
+  show(p, s, o);
+  TEST_ASSERT_TRUE(o.btnEnabled);
+
+  assign_choose_printer(p, 2); // not that printer's slot
+  TEST_ASSERT_EQUAL_INT(-1, p.slot);
+  TEST_ASSERT_EQUAL_INT(0, p.page);
+  Snapshot other = s;
+  other.printerId = 2;
+  show(p, other, o);
+  TEST_ASSERT_EQUAL_STRING("Pick a slot", o.button);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+}
+
+static void test_assign_from_home_starts_the_slot_over()
+{
+  AssignPicks p;
+  assign_begin(p, 0, -1, -1);
+  assign_choose_printer(p, 1);
+  assign_choose_spool(p);
+  assign_choose_slot(p, slot_code(0, 1));
+  assign_choose_spool(p);
+  TEST_ASSERT_EQUAL_INT(-1, p.slot);
+  assign_choose_slot(p, slot_code(0, 1));
+  assign_choose_printer(p, 1);
+  TEST_ASSERT_EQUAL_INT(-1, p.slot);
+}
+
+static void test_assign_follows_the_slot_not_its_place()
+{
+  Snapshot s = six_slots();
+  AssignPicks p;
+  AssignOut o;
+  assign_begin(p, 1, slot_code(0, 2), 2);
+  assign_choose_spool(p);
+  for (int i = 0; i < 5; i++) s.slots[i] = s.slots[i + 1]; // the first one has gone
+  s.slotCount = 5;
+  show(p, s, o);
+  TEST_ASSERT_TRUE(o.tiles[1].selected);
+  TEST_ASSERT_FALSE(o.tiles[2].selected);
+  TEST_ASSERT_EQUAL_STRING("Assign to slot A3", o.button);
+  TEST_ASSERT_EQUAL_INT(1, slot_index(s, slot_code(0, 2)));
+
+  for (int i = 1; i < 4; i++) s.slots[i] = s.slots[i + 1]; // and now this one
+  s.slotCount = 4;
+  TEST_ASSERT_EQUAL_INT(-1, slot_index(s, slot_code(0, 2)));
+  show(p, s, o);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+  for (const AssignTile &t : o.tiles) TEST_ASSERT_FALSE(t.selected);
+}
+
+static void test_assign_slot_names_or_numbers()
+{
+  const Snapshot s = six_slots();
+  AssignOut o;
+  AssignPicks named, numbered;
+  assign_begin(named, 1, slot_code(0, 2), 2);
+  assign_begin(numbered, 0, -1, -1);
+  assign_choose_printer(numbered, 1);
+  const char *want[][4] = {{"SLOT A3", "Assign to slot A3", "Spool assigned to slot A3", "Assigned to slot A3"},
+                           {"SLOT 3", "Assign to slot 3", "Spool assigned to slot 3", "Assigned to slot 3"}};
+  AssignPicks *picks[] = {&named, &numbered};
+  for (int i = 0; i < 2; i++) {
+    AssignPicks &p = *picks[i];
+    assign_choose_spool(p);
+    assign_choose_slot(p, slot_code(0, 2));
+    show(p, s, o);
+    TEST_ASSERT_EQUAL_STRING(want[i][0], o.tiles[2].label);
+    TEST_ASSERT_EQUAL_STRING(want[i][1], o.button);
+    assign_sent(p, 2);
+    assign_result(p, Command::AssignSpool, true, "Spool assigned");
+    show(p, s, o);
+    TEST_ASSERT_EQUAL_STRING(want[i][2], o.hint);
+    TEST_ASSERT_EQUAL_STRING(want[i][3], o.button);
+    TEST_ASSERT_TRUE(o.tiles[2].assigned);
+    Snapshot unread = s; // the words stay while the list is read again
+    unread.assignedKnown = false;
+    show(p, unread, o);
+    TEST_ASSERT_EQUAL_STRING(want[i][3], o.button);
+  }
+}
+
+static void test_remove_is_offered_for_a_spool()
+{
+  const Snapshot s = six_slots();
+  AssignPicks p;
+  AssignOut o;
+  assign_begin(p, 1, slot_code(0, 0), 0);
+  show(p, s, o);
+  TEST_ASSERT_TRUE(o.showRemove && o.removeOn); // without a spool to put in its place
+  assign_choose_slot(p, slot_code(0, 1));
+  show(p, s, o);
+  TEST_ASSERT_FALSE(o.showRemove);
+
+  assign_begin(p, 0, -1, -1); // from Home
+  assign_choose_printer(p, 1);
+  assign_choose_spool(p);
+  show(p, s, o);
+  TEST_ASSERT_FALSE(o.showRemove); // no slot chosen
+  assign_choose_slot(p, slot_code(0, 0));
+  show(p, s, o);
+  TEST_ASSERT_TRUE(o.showRemove && o.removeOn && o.btnEnabled);
+  show(p, s, o, true); // an assign is under way
+  TEST_ASSERT_TRUE(o.showRemove);
+  TEST_ASSERT_FALSE(o.removeOn);
+  Snapshot unread = s;
+  unread.assignedKnown = false;
+  show(p, unread, o);
+  TEST_ASSERT_FALSE(o.showRemove);
+}
+
+static void test_remove_under_way_and_done()
+{
+  Snapshot s = six_slots();
+  AssignPicks p;
+  AssignOut o;
+  assign_begin(p, 0, -1, -1);
+  assign_choose_printer(p, 1);
+  assign_choose_spool(p);
+  assign_choose_slot(p, slot_code(0, 0));
+  assign_sent(p, 0);
+  show(p, s, o, false, true);
+  TEST_ASSERT_EQUAL_STRING("Removing...", o.removeText);
+  TEST_ASSERT_TRUE(o.showRemove);
+  TEST_ASSERT_FALSE(o.removeOn || o.btnEnabled || o.tilesLive);
+
+  assign_result(p, Command::UnassignSpool, true, "Spool removed");
+  show(p, s, o, false, true); // Bambuddy said yes, and hasn't been read again
+  TEST_ASSERT_FALSE(o.showRemove);
+  TEST_ASSERT_EQUAL_STRING("", o.tiles[0].color);
+  s.assignedCount = 0;
+  show(p, s, o);
+  TEST_ASSERT_FALSE(o.showRemove);
+  TEST_ASSERT_EQUAL_STRING("Spool removed from slot 1", o.hint);
+  TEST_ASSERT_EQUAL(AssignHintTone::Ok, o.hintTone);
+  TEST_ASSERT_TRUE(o.tiles[0].selected && !o.tiles[0].assigned);
+  TEST_ASSERT_EQUAL_STRING("Assign to slot 1", o.button);
+  TEST_ASSERT_TRUE(o.btnEnabled);
+  assign_choose_spool(p); // the next spool, for the slot just emptied
+  show(p, s, o);
+  TEST_ASSERT_EQUAL_STRING("Pick a slot, then assign", o.hint);
+  TEST_ASSERT_TRUE(o.btnEnabled);
+}
+
+static void test_assign_and_remove_results_differ()
+{
+  const Snapshot s = six_slots();
+  AssignPicks p;
+  AssignOut o;
+  assign_begin(p, 1, slot_code(0, 0), 0);
+  assign_sent(p, 0);
+  assign_result(p, Command::UnassignSpool, true, "Spool removed");
+  show(p, s, o, false, true);
+  TEST_ASSERT_EQUAL(AssignDone::Removed, p.done);
+  TEST_ASSERT_EQUAL_STRING("Spool removed from slot A1", o.hint);
+  TEST_ASSERT_NOT_EQUAL(AssignBtnStyle::Assigned, o.btn);
+  TEST_ASSERT_EQUAL_INT(slot_code(0, 0), p.slot);
+
+  assign_choose_spool(p);
+  assign_sent(p, 0);
+  assign_result(p, Command::AssignSpool, true, "Spool assigned");
+  TEST_ASSERT_EQUAL(AssignDone::Assigned, p.done);
+  TEST_ASSERT_EQUAL_INT(-1, p.slot);
+  TEST_ASSERT_FALSE(p.spool);
+
+  // A failure says why, or which of the two failed, and leaves the slot chosen.
+  assign_begin(p, 1, slot_code(0, 0), 0);
+  assign_result(p, Command::UnassignSpool, false, "");
+  show(p, s, o);
+  TEST_ASSERT_EQUAL_STRING("Remove failed", o.hint);
+  TEST_ASSERT_EQUAL(AssignHintTone::Fail, o.hintTone);
+  TEST_ASSERT_TRUE(o.showRemove && o.removeOn); // to try again
+  assign_result(p, Command::AssignSpool, false, nullptr);
+  TEST_ASSERT_EQUAL_STRING("Assign failed", p.error);
+  assign_result(p, Command::AssignSpool, false, "Slot changed. Check and retry.");
+  TEST_ASSERT_EQUAL_STRING("Slot changed. Check and retry.", p.error);
+  TEST_ASSERT_EQUAL_INT(slot_code(0, 0), p.slot);
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -3469,6 +3788,16 @@ int main()
   RUN_TEST(test_assign_error_and_inflight);
   RUN_TEST(test_assign_words_without_a_reader_or_an_answer);
   RUN_TEST(test_assign_opens_on_one_material);
+  RUN_TEST(test_filament_rows);
+  RUN_TEST(test_filament_rows_before_assignments_are_known);
+  RUN_TEST(test_filament_subtitle_and_pages);
+  RUN_TEST(test_assign_from_a_slot_keeps_it);
+  RUN_TEST(test_assign_from_home_starts_the_slot_over);
+  RUN_TEST(test_assign_follows_the_slot_not_its_place);
+  RUN_TEST(test_assign_slot_names_or_numbers);
+  RUN_TEST(test_remove_is_offered_for_a_spool);
+  RUN_TEST(test_remove_under_way_and_done);
+  RUN_TEST(test_assign_and_remove_results_differ);
   RUN_TEST(test_nfc_json_printer_and_spool);
   RUN_TEST(test_nfc_json_rejects_missing_id_and_unknown);
   RUN_TEST(test_nfc_ndef_json_record);

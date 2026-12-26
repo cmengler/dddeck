@@ -522,6 +522,7 @@ static std::string lastEdit; // the last PATCH that would have been sent for a j
 // `answerAfterMs`, and the made-up state is "read again" a little after that.
 static unsigned mockCommands = 0;
 static int answerAfterMs = 500;
+static bool commandsFail = false; // with a server error
 static const int SETTLE_MS = 400;
 static struct {
   bool waiting = false, settling = false;
@@ -583,9 +584,10 @@ static void bambuddy_tick()
       toast("Simulator: not sent", true);
     } else {
       char text[sizeof(cur.toast)];
-      bool ok = command_result(sent.job, any ? 200 : 0, text, sizeof(text));
+      bool ok = command_result(sent.job, commandsFail ? 500 : any ? 200 : 0, text, sizeof(text));
       toast(text, !ok);
       sent.settling = any;
+      if (commandsFail) sent.job.cmd = Command::LoadSpools; // nothing changes
       sent.at = millis();
     }
   }
@@ -950,7 +952,11 @@ static std::string slug(const std::string &text)
   return s;
 }
 
-static bool shows(const char *text) { return find_label_text(lv_screen_active(), text) != nullptr; }
+static bool shows(const char *text)
+{
+  lv_obj_update_layout(lv_screen_active());
+  return find_label_text(lv_screen_active(), text) != nullptr;
+}
 
 static bool expect(bool ok, const char *what)
 {
@@ -1267,6 +1273,186 @@ static bool queue_shots(const std::string &dir)
   return edit_shots(dir);
 }
 
+static int spool_in(int ams, int tray)
+{
+  Slot slot;
+  slot.ams = (uint8_t)ams;
+  slot.tray = (uint8_t)tray;
+  const Assignment *a = assignment_of(cur, slot);
+  return a ? a->spoolId : 0;
+}
+
+// Filament: the slots, then the Assign screen opened for one of them. Its spool taken out,
+// another put in, another printer picked there, and what is shown while there are no slots.
+static bool filament_shots(const std::string &dir, const Roster &printers)
+{
+  lv_display_t *disp = shotDisplay;
+  auto shot = [&](const char *name) {
+    lv_refr_now(disp);
+    return save(dir, name);
+  };
+  auto hold = [&](const char *text, int ms) {
+    lv_point_t at = button(text);
+    press(disp, at.x, at.y, ms);
+  };
+  cur = scenarios[0].make();
+  cur.seq = nextSeq();
+  ui_set_roster(printers);
+  spin(50);
+  tap(disp, SPOOL);
+  if (!shot("filament")) return false;
+  tap(disp, button(LV_SYMBOL_DOWN));
+  if (!shot("filament-page-2") || !expect(shows("Ext") && !shows("A1"), "the second page of slots")) return false;
+
+  // From the second page, and back to it.
+  tap(disp, label_target("Ext"));
+  spin(800); // the inventory
+  if (!shot("filament-assign-page-2") || !expect(shows("SLOT Ext") && !shows("SLOT A1"), "opens on the slot's page")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  if (!expect(shows("Filament") && shows("Ext"), "Back goes to the same page of slots")) return false;
+  tap(disp, button(LV_SYMBOL_UP));
+
+  // A slot with a spool: Remove is a hold, and leaves the slot chosen.
+  tap(disp, label_target("A1"));
+  spin(800);
+  if (!shot("filament-assign-remove")) return false;
+  unsigned before = mockCommands;
+  answerAfterMs = 1200;
+  hold("Remove", 800);
+  if (!shot("filament-remove-hold")) return false;
+  release();
+  if (!expect(mockCommands == before, "a short hold removes nothing")) return false;
+  commandsFail = true;
+  hold("Remove", 1700);
+  release();
+  spin(2200);
+  commandsFail = false;
+  if (!shot("filament-remove-failed") || !expect(spool_in(0, 0) == 12, "a failed remove leaves the spool")) return false;
+  hold("Remove", 1700);
+  if (!shot("filament-remove-fired")) return false;
+  release();
+  tap(disp, label_target("Spool")); // nothing else can be done meanwhile
+  if (!shot("filament-removing") || !expect(shows("Assign spool"), "a remove under way blocks the cards")) return false;
+  spin(900); // answered, and not read back yet
+  if (!expect(shows("Spool removed from slot A1") && !find_button(lv_screen_active(), "Remov"), "removed at once")) return false;
+  spin(1200);
+  if (!shot("filament-removed") || !expect(!spool_in(0, 0) && !shows("Assigned to slot A1"), "removed, not assigned")) return false;
+  answerAfterMs = 500;
+  scan_spool();
+  spin(200);
+  if (!shot("filament-assign-spool") || !expect(shows("Assign to slot A1"), "the slot stays for the spool")) return false;
+  tap(disp, label_target("Assign to slot A1"));
+  spin(1200);
+  if (!shot("filament-assign-done") || !expect(shows("Assigned to slot A1") && spool_in(0, 0) == 3, "assigned to A1")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  if (!shot("filament-changed")) return false;
+
+  // An answer that comes after Back, while the next slot is open, is not that slot's.
+  answerAfterMs = 1500;
+  tap(disp, label_target("A1"));
+  hold("Remove", 1700);
+  release();
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, label_target("A3"));
+  spin(1500);
+  if (!shot("filament-assign-late-answer") || !expect(!shows("Spool removed from slot A3") && !shows("Assigned to slot A3"), "a late answer")) return false;
+  answerAfterMs = 500;
+  spin(NOTICE_WAIT_MS);
+
+  // Another printer: the slot was not that one's. Back is to the first printer all the same.
+  scan_spool();
+  spin(200);
+  if (!expect(shows("Assign to slot A3"), "a slot without a spool")) return false;
+  tap(disp, label_target("X1C"));
+  tap(disp, label_target("Printer 2"));
+  if (!shot("filament-assign-other-printer") || !expect(shows("Pick a slot") && cur.printerId == 2, "another printer clears the slot")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  if (!expect(cur.printerId == 1 && shows("A1"), "Back goes to the first printer's slots")) return false;
+
+  // Not read yet: the other printer's status is still there, or none.
+  Snapshot known = cur;
+  cur.printerId = 2;
+  cur.seq = nextSeq();
+  spin(50);
+  if (!shot("filament-reading")) return false;
+  cur = Snapshot();
+  cur.printerId = 1;
+  cur.toastSeq = known.toastSeq; // or the last answer would be told again
+  ui_redraw_soon();
+  spin(50);
+  if (!expect(shows("Reading slots..."), "nothing read at all")) return false;
+  cur = known;
+  cur.assignedKnown = false;
+  cur.assignedCount = 0;
+  cur.seq = nextSeq();
+  spin(50);
+  if (!shot("filament-unknown") || !expect(shows("A1") && !shows("No spool assigned"), "unknown is not empty")) return false;
+  tap(disp, {200, 80});
+  if (!expect(shows("Filament"), "nothing to change before it is known")) return false;
+  cur.slotCount = 0;
+  cur.assignedKnown = true;
+  cur.seq = nextSeq();
+  spin(50);
+  if (!shot("filament-none")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+
+  cur = scenario_named("slots-many");
+  cur.seq = nextSeq();
+  spin(50);
+  tap(disp, SPOOL);
+  if (!shot("filament-many")) return false;
+  tap(disp, button(LV_SYMBOL_DOWN));
+  tap(disp, button(LV_SYMBOL_DOWN));
+  if (!shot("filament-many-3")) return false;
+  virtualMs += 61000; // left alone
+  spin(50);
+  return expect(!shows("Filament"), "closes by itself");
+}
+
+// An answer that comes while the other screen is open is not that screen's: a spool taken out while a
+// maintenance task is open, and a task marked done while the slots are.
+static bool crossed_answers()
+{
+  lv_display_t *disp = shotDisplay;
+  auto hold = [&](const char *text) {
+    lv_point_t at = button(text);
+    press(disp, at.x, at.y, 1700);
+    release();
+  };
+  cur = scenarios[0].make();
+  cur.seq = nextSeq();
+  spin(NOTICE_WAIT_MS);
+  tap(disp, {screenW / 2, 20}); // wakes the panel
+  answerAfterMs = 3000;
+  tap(disp, SPOOL);
+  tap(disp, label_target("A1"));
+  hold("Remove");
+  tap(disp, button(LV_SYMBOL_LEFT)); // the slots
+  tap(disp, button(LV_SYMBOL_LEFT)); // the status screen
+  tap(disp, WRENCH);
+  tap(disp, label_target("Clean Build Plate"));
+  if (!expect(sent.waiting && shows("Hold to mark done"), "a remove under way shows on a maintenance task")) return false;
+  while (sent.waiting) spin(50);
+  spin(100);
+  if (!expect(shows("Hold to mark done") && !shows("Marked done"), "a remove's answer marked a task done")) return false;
+  spin(NOTICE_WAIT_MS);
+  if (!expect(!spool_in(0, 0), "the spool is still in its slot")) return false;
+  hold("Hold to mark done");
+  tap(disp, button(LV_SYMBOL_LEFT)); // the tasks
+  tap(disp, button(LV_SYMBOL_LEFT)); // the status screen
+  tap(disp, SPOOL);
+  if (!expect(sent.waiting && shows("Filament"), "the slots don't open while a task is saved")) return false;
+  while (sent.waiting) spin(50);
+  spin(NOTICE_WAIT_MS);
+  answerAfterMs = 500;
+  if (!expect(shows("Filament") && !spool_in(0, 0) && cur.tasksDue == 0, "a task's answer changed the slots, or was lost")) return false;
+  tap(disp, label_target("A1"));
+  if (!expect(shows("Assign spool") && !shows("Assigned to slot A1"), "a task's answer shows on the Assign screen")) return false;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  tap(disp, button(LV_SYMBOL_LEFT));
+  return true;
+}
+
 static int run_shots(const std::string &dir)
 {
   virtualClock = true;
@@ -1455,6 +1641,8 @@ static int run_shots(const std::string &dir)
   if (!save(dir, "assign-number-cleared")) return 1;
   tap(disp, {200, 80}); // the first row
   if (!save(dir, "assign-both")) return 1;
+  tap(disp, label_target("SLOT 1")); // it has a spool, which can be taken out here too
+  if (!save(dir, "assign-slot-with-spool")) return 1;
   tap(disp, label_target("SLOT 3"));
   if (!save(dir, "assign-slot")) return 1;
   tap(disp, label_target("Assign to slot 3"));
@@ -1678,66 +1866,15 @@ static int run_shots(const std::string &dir)
     tap(disp, button(LV_SYMBOL_LEFT));
   }
 
-  // Filament: the slots, the spool list for one (as it is read, then read), the materials and
-  // another one chosen, a spool held and assigned, and the slot's own spool taken out.
-  cur = scenarios[0].make();
-  cur.seq = nextSeq();
-  spin(50);
-  tap(disp, SPOOL);
-  if (!save(dir, "filament-slots")) return 1;
-  tap(disp, button("Change"));
-  if (!save(dir, "filament-reading")) return 1;
-  spin(1000);
-  lv_refr_now(disp);
-  if (!save(dir, "filament-spools")) return 1;
-  tap(disp, button(LV_SYMBOL_RIGHT));
-  if (!save(dir, "filament-spools-page-2")) return 1;
-  tap(disp, button("PETG")); // the material shown: opens the grid of materials
-  if (!save(dir, "filament-materials")) return 1;
-  tap(disp, button("ABS"));
-  if (!save(dir, "filament-spools-next-material")) return 1;
-  answerAfterMs = 1200;
-  lv_point_t at = button("Assign");
-  press(disp, at.x, at.y, 800);
-  if (!save(dir, "filament-assign-hold")) return 1;
-  release();
-  press(disp, at.x, at.y, 1700);
-  if (!save(dir, "filament-assign-fired")) return 1;
-  release();
-  spin(2200);
-  lv_refr_now(disp);
-  if (!save(dir, "filament-assigned")) return 1;
-  answerAfterMs = 500;
-  tap(disp, button("Assign")); // the first slot without a spool
-  spin(1000);
-  lv_refr_now(disp);
-  if (!save(dir, "filament-spools-other-slot")) return 1;
-  tap(disp, button(LV_SYMBOL_LEFT " A3"));
-  spoolsFail = true;
-  tap(disp, button("Change"));
-  spin(1000);
-  lv_refr_now(disp);
-  if (!save(dir, "filament-spools-failed")) return 1;
-  spoolsFail = false;
-  tap(disp, button(LV_SYMBOL_LEFT " A1"));
-  tap(disp, button("Back"));
-
-  cur = scenario_named("slots-many");
-  cur.seq = nextSeq();
-  spin(50);
-  tap(disp, SPOOL);
-  if (!save(dir, "filament-slots-many")) return 1;
-  tap(disp, button(LV_SYMBOL_RIGHT));
-  tap(disp, button(LV_SYMBOL_RIGHT));
-  if (!save(dir, "filament-slots-many-3")) return 1;
-  tap(disp, button("Back"));
+  if (!filament_shots(dir, assignRoster) || !crossed_answers()) return 1;
+  ui_set_roster(one);
 
   // Pressed buttons: a tap, and a hold part of the way, all the way, and answered.
   cur = scenarios[0].make();
   cur.seq = nextSeq();
   ui_update(cur);
   lv_refr_now(disp);
-  at = button("Pause");
+  lv_point_t at = button("Pause");
   press(disp, at.x, at.y, 300);
   if (!save(dir, "pressed-tap")) return 1;
   release(); // the tap is sent now; Bambuddy has it for a moment
@@ -2041,30 +2178,6 @@ static void demo_frames_until_now()
 
 // The middle of the `nth` button on show that says `text`, counting from 0 in the order they
 // were made: the rows of a list from the top.
-static void collect_buttons(lv_obj_t *o, const char *text, std::vector<lv_obj_t *> &out)
-{
-  if (lv_obj_check_type(o, &lv_button_class) && lv_obj_is_visible(o))
-    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) {
-      lv_obj_t *c = lv_obj_get_child(o, i);
-      if (lv_obj_check_type(c, &lv_label_class) && strstr(lv_label_get_text(c), text)) out.push_back(o);
-    }
-  for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) collect_buttons(lv_obj_get_child(o, i), text, out);
-}
-
-static lv_point_t button_nth(const char *text, size_t nth)
-{
-  lv_obj_update_layout(lv_screen_active());
-  std::vector<lv_obj_t *> found;
-  collect_buttons(lv_screen_active(), text, found);
-  if (nth >= found.size()) {
-    fprintf(stderr, "no button \"%s\" number %d on the screen\n", text, (int)nth + 1);
-    exit(1);
-  }
-  lv_area_t a;
-  lv_obj_get_coords(found[nth], &a);
-  return {(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2};
-}
-
 static void caption(const char *text) { lv_label_set_text(captionLabel, text); }
 
 // Another made-up state, keeping what counts on from one state to the next.
@@ -2255,12 +2368,16 @@ static int run_demo(const std::string &dir)
   spin(600);
   demo_tap(SPOOL);
   spin(2200);
-  caption("Assign a spool: pick it from the inventory and hold.");
-  demo_tap(button("Assign"));
+  caption("Tap a slot, then scan the spool's tag or pick it from a list.");
+  demo_tap(label_target("A3"));
+  spin(1500);
+  scan_spool(); // the red one, for the slot with red in it
+  spin(1500);
+  demo_tap(label_target("Assign to slot A3"));
   spin(2000);
-  demo_hold(button_nth("Assign", 2)); // the red one, for the slot with red in it
-  spin(2000);
-  demo_tap(button("Back"));
+  demo_tap(button(LV_SYMBOL_LEFT));
+  spin(1500);
+  demo_tap(button(LV_SYMBOL_LEFT));
 
   // Maintenance.
   caption("The wrench is amber when maintenance is due.");

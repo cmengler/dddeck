@@ -95,6 +95,7 @@ void format_lost(char *out, size_t size, const Snapshot &s);   // "No answer fro
 void format_slot(char *out, size_t size, const Slot &slot);     // "A2", "HT-A", "Ext"
 // "640 g left", "Empty"; nothing when Bambuddy doesn't know.
 void format_remaining(char *out, size_t size, int grams);
+int slot_index(const Snapshot &s, int code);                    // where slot_code() `code` is in s.slots, or -1
 // The inventory spool Bambuddy has in a slot, or nullptr.
 const Assignment *assignment_of(const Snapshot &s, const Slot &slot);
 

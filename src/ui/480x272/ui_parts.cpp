@@ -173,6 +173,43 @@ lv_obj_t *card(lv_obj_t *parent, int x, int y, int w, int h, bool picked)
   return o;
 }
 
+void page_arrow(UiButton &b, lv_obj_t *parent, const char *symbol, void (*fire)(UiButton &), int tag, int x, int y, int w, int h, bool on)
+{
+  make_symbol(b, parent, symbol, fire, tag, x, y, w, h);
+  ui_button_enable(b, on);
+  quiet_look(b, on ? C_TEXT : C_CARET_OFF);
+}
+
+void page_rail(UiButton (&b)[2], lv_obj_t *parent, void (*fire)(UiButton &), int page, int pages)
+{
+  const int x = INNER_W - RAIL_W;
+  page_arrow(b[0], parent, LV_SYMBOL_UP, fire, -1, x, 0, RAIL_W, ARROW_H, page > 0);
+  page_arrow(b[1], parent, LV_SYMBOL_DOWN, fire, 1, x, BODY_H - ARROW_H, RAIL_W, ARROW_H, page + 1 < pages);
+  char line[16];
+  snprintf(line, sizeof(line), "%d/%d", page + 1, pages);
+  lv_obj_t *middle = part(parent, x, ARROW_H, RAIL_W, BODY_H - 2 * ARROW_H);
+  lv_obj_center(text(middle, 600, 12, C_PRINT_DIM, line));
+}
+
+lv_obj_t *spool_swatch(lv_obj_t *parent, uint32_t rgb)
+{
+  lv_obj_t *swatch = part(parent, 0, 0, 28, 28);
+  paint(swatch, rgb, C_CARET_OFF, 14);
+  lv_obj_t *hole = part(swatch, 0, 0, 8, 8);
+  paint(hole, C_PRINT_CARD, C_PRINT_CARD, 4);
+  lv_obj_center(hole);
+  return swatch;
+}
+
+void list_note(lv_obj_t *parent, int w, const char *line)
+{
+  lv_obj_t *o = part(parent, 0, 0, w, BODY_H);
+  paint(o, C_PRINT_BG, C_PRINT_TRACK, 12);
+  lv_obj_t *l = middle(words(o, 400, 12, C_PRINT_DIM));
+  lv_label_set_text(l, line);
+  lv_obj_center(l);
+}
+
 void printer_pill(lv_obj_t *parent, PrinterPill pill)
 {
   static const struct {

@@ -32,13 +32,15 @@ void ui_layout_begin(int w, int h); // once, before anything is drawn
 int px(int units);
 int print_px(int mockPx); // 480x272 mockup pixels, scaled by this screen's height
 
-// ---- filament screens (ui_filament.cpp)
-void filament_create(lv_obj_t *header); // the spool in `header`; the screens are made when opened
+// ---- filament screen (ui_filament.cpp)
+void filament_create(lv_obj_t *header); // the spool in `header`; the screen is made when opened
+void filament_reopen(int selected);     // back from the Assign screen, where printer `selected` was chosen
+bool filament_waiting(const Snapshot &s); // open, and `s` is not its printer's yet
 bool filament_showing();
 void filament_close(); // and takes the screen away
 void filament_drop();  // the same, at once: safe from ui_update, not from one of its buttons
-bool filament_tick();  // call often; true when the screen should be drawn again
-void filament_draw(const Snapshot &s);
+bool filament_idle_timeout(); // closes the screen after a while untouched; true when it did
+void filament_draw(const Snapshot &s, const Roster &r);
 void filament_draw_badge(const Snapshot &s);
 void filament_print_chrome(); // 40px outlined spool
 

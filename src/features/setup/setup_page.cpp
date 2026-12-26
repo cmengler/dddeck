@@ -163,7 +163,7 @@ void setup_page(PageText &p, const PageData &d)
     page_escape(p, d.board);
     p += ("</b>.</p><p>Download <code>deckbuddy-&lt;version&gt;-");
     page_escape(p, d.board);
-    p += ("-app.bin</code> from the <a href='https://github.com/cmengler/dddeck/releases' target='_blank' "
+    p += ("-app.bin</code> from the <a href='https://github.com/cmengler/deckbuddy/releases' target='_blank' "
            "rel='noopener'>releases</a> and choose it here. Not the <code>-full.bin</code>: that one is for "
            "flashing over USB. Settings and touch calibration are kept.</p>"
            "<form method='post' action='/update' "

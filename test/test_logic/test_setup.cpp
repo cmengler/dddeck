@@ -74,7 +74,7 @@ static void test_settings_page_states()
   TEST_ASSERT_TRUE(has(updatable, "version <b>1.2.3</b>, build <b>jc4827w543r</b>"));
   TEST_ASSERT_TRUE(has(updatable, "deckbuddy-&lt;version&gt;-jc4827w543r-app.bin")); // which file to pick
   TEST_ASSERT_TRUE(has(updatable, "Not the <code>-full.bin</code>"));
-  TEST_ASSERT_TRUE(has(updatable, "href='https://github.com/cmengler/dddeck/releases'"));
+  TEST_ASSERT_TRUE(has(updatable, "href='https://github.com/cmengler/deckbuddy/releases'"));
   TEST_ASSERT_TRUE(has(updatable, "application/octet-stream"));
   TEST_ASSERT_TRUE(has(updatable, "name='fw' type='file'"));
   // The code goes in the address, where the panel can read it before the file arrives.

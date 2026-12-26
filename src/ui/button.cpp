@@ -1,4 +1,5 @@
 #include "ui/ui_internal.h"
+#include "ui/button_kind.h"
 
 #include <cstdio>
 

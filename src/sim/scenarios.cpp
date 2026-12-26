@@ -1,5 +1,8 @@
 #include "sim/scenarios.h"
 #include "bambuddy/parse.h"
+#include "bambuddy/command_rules.h"
+#include "bambuddy/printer_state.h"
+#include "bambuddy/text.h"
 
 #include <algorithm>
 #include <cstdio>

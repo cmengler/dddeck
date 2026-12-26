@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "bambuddy/model.h"
-#include "bambuddy/poller.h"
+#include "bambuddy/fetch.h"
 
 static const int JOB_FILAMENTS = 16; // a job with more is edited in Bambuddy
 static const int JOB_FILE_SLOTS = 32; // the highest filament number a file may use here

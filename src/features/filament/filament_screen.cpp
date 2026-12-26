@@ -7,7 +7,8 @@
 #include "ui/ui_internal.h"
 #include "ui/parts.h"
 #include "features/filament/filament_text.h"
-#include "features/status/status_view.h"
+#include "bambuddy/command_rules.h"
+#include "ui/format.h"
 
 #include <Arduino.h>
 

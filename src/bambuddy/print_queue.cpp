@@ -2,7 +2,8 @@
 #include "bambuddy/api.h"
 #include "bambuddy/parse.h"
 #include "bambuddy/spools.h"
-#include "features/status/status_view.h"
+#include "bambuddy/command_rules.h"
+#include "bambuddy/text.h"
 
 #include <cstdio>
 #include <cstdlib>

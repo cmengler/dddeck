@@ -25,6 +25,13 @@
 #include "features/status/status_view.h"
 #include "features/queue/queue_text.h"
 #include "features/queue/job_edit_steps.h"
+#include "bambuddy/command_rules.h"
+#include "bambuddy/spools.h"
+#include "bambuddy/text.h"
+#include "features/home/home_text.h"
+#include "features/maintenance/maintenance_text.h"
+#include "ui/button_kind.h"
+#include "ui/format.h"
 
 static uint32_t now = 0;
 uint32_t millis() { return now; }

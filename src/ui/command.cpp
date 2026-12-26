@@ -4,7 +4,8 @@
 #include "app/ui_app.h"
 #include "bambuddy/api.h"
 #include "bambuddy/print_queue.h"
-#include "features/status/status_view.h"
+#include "bambuddy/command_rules.h"
+#include "bambuddy/service.h"
 
 #include <Arduino.h>
 

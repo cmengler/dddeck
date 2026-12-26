@@ -2,6 +2,7 @@
 #include "ui/parts.h"
 #include "ui/fonts.h"
 #include "ui/icons.h"
+#include "ui/button_kind.h"
 
 #include <cstdio>
 #include <cstring>

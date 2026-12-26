@@ -29,10 +29,3 @@ void parse_assignments(JsonDocument &doc, int printerId, Snapshot &s);
 // The message Bambuddy's scheduler puts on queue items it skips after a failed print; the
 // "resume queue" request puts exactly these back.
 extern const char *const QUEUE_GATE_MESSAGE;
-
-// Copies UTF-8 text as plain ASCII, which is all the panel's fonts can draw: accented Latin
-// letters lose their accents (e -> e, ss for the sharp s), anything else becomes '?'.
-// Never cuts a character in half.
-void copy_ascii(char *dst, size_t size, const char *src);
-// The same for a file name, without its .gcode.3mf, .3mf or .gcode.
-void copy_name(char *dst, size_t size, const char *src);

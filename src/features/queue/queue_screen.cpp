@@ -7,8 +7,10 @@
 #include "features/home/home_screen.h"
 #include "ui/ui_internal.h"
 #include "ui/parts.h"
-#include "features/status/status_view.h"
 #include "features/queue/queue_text.h"
+#include "bambuddy/service.h"
+#include "ui/button_kind.h"
+#include "ui/format.h"
 
 #include <Arduino.h>
 #include <cstdio>

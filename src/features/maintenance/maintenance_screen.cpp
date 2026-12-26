@@ -8,7 +8,8 @@
 #include "ui/ui_internal.h"
 #include "ui/parts.h"
 #include "features/maintenance/task_screen.h"
-#include "features/status/status_view.h"
+#include "features/maintenance/maintenance_text.h"
+#include "ui/format.h"
 
 #include <cstdio>
 

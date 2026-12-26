@@ -7,7 +7,9 @@
 #include "ui/ui_internal.h"
 #include "ui/parts.h"
 #include "features/queue/job_edit_steps.h"
-#include "features/status/status_view.h"
+#include "bambuddy/service.h"
+#include "ui/button_kind.h"
+#include "ui/format.h"
 
 #include <Arduino.h>
 #include <cstdio>

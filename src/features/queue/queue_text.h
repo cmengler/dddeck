@@ -12,5 +12,4 @@ void queue_where(char *out, size_t size, const QueueItem &q, bool full);
 void queue_row_line(char *out, size_t size, const QueueItem &q); // "Any P1S · 48m"
 void queue_note(char *out, size_t size, const QueueItem &q);     // what the job is waiting for
 void queue_counts(char *out, size_t size, const QueueInfo &i);   // "7 jobs · 1 staged · 1 scheduled"
-void queue_hint(char *out, size_t size, const QueueInfo &i);     // Home's card: "7 jobs waiting"
 void queue_problem(char *out, size_t size, const QueueInfo &i);  // why there is no list to show

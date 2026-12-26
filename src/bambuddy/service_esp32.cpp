@@ -1,3 +1,4 @@
+#include "bambuddy/service.h"
 #include "bambuddy/model.h"
 #include "bambuddy/api.h"
 #include "bambuddy/poller.h"
@@ -5,8 +6,9 @@
 #include "bambuddy/job_edit.h"
 #include "platform/settings.h"
 #include "bambuddy/http_client_esp32.h"
-#include "features/status/status_view.h"
 #include "platform/version.h"
+#include "bambuddy/command_rules.h"
+#include "bambuddy/spools.h"
 
 #include <ArduinoJson.h>
 #include <HTTPClient.h>

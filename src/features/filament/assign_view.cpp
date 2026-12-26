@@ -1,5 +1,6 @@
 #include "features/filament/assign_view.h"
-#include "features/status/status_view.h"
+#include "bambuddy/command_rules.h"
+#include "ui/format.h"
 
 #include <cstdio>
 #include <cstring>

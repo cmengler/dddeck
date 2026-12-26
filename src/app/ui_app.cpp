@@ -12,6 +12,8 @@
 #include "features/filament/assign_screen.h"
 #include "features/home/home_screen.h"
 #include "features/status/panel_screen.h"
+#include "bambuddy/command_rules.h"
+#include "ui/button_kind.h"
 
 #include <initializer_list>
 

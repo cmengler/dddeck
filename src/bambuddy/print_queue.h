@@ -24,7 +24,7 @@ bool queue_view(const QueueStore &st, int id, QueueView &out); // false when it 
 
 // What a queue command acts on, from the job as shown. `item` is 0 when it is not allowed.
 CommandTarget queue_target(const Job &job, const QueueView &v);
-// As command_stale (status_view.h), for a queue command: 0 when it may still be sent.
+// As command_stale (command_rules.h), for a queue command: 0 when it may still be sent.
 int queue_command_stale(const Job &job, const QueueStore &now, const CommandTarget &expected, uint32_t waitedMs);
 // The body of a QueueMove: every pending job with its new place, as Bambuddy's own queue page
 // sends it. False when the job can't move that way or the body doesn't fit.

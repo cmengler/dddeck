@@ -2,13 +2,9 @@
 // The transport is passed in, so the panel (HTTPClient), the simulator (curl) and the unit
 // tests (canned JSON) all run this same code.
 #pragma once
-#include <ArduinoJson.h>
+#include "bambuddy/fetch.h"
 #include "bambuddy/model.h"
-#include "bambuddy/response_json.h"
-
-// GETs `path` (starting with /api/v1), keeping only the fields in `filter`. Returns the HTTP
-// code, or a negative client error; `doc` is valid on 200.
-typedef int (*FetchFn)(const char *path, JsonDocument &doc, const JsonDocument &filter, void *ctx);
+#include "bambuddy/spools.h"
 
 static const uint32_t TASKS_POLL_MS = 60000;    // maintenance changes slowly
 static const uint32_t SETTINGS_POLL_MS = 60000; // so does the plate-clear setting
@@ -37,9 +33,6 @@ struct Poller {
 // Reads status, then (when Bambuddy answers) the queue, the last print, and, now and then,
 // the maintenance tasks, the plate-clear setting and the spool assignments. Bumps s.seq.
 void poll_once(Poller &p, Snapshot &s, FetchFn fetch, void *ctx);
-
-// As FetchFn, for a list too long to keep whole: gives `each` one object at a time.
-typedef int (*FetchListFn)(const char *path, const JsonDocument &filter, EachFn each, void *eachCtx, void *ctx);
 
 // Reads the spool list into `st`. It is read when a screen asks for it, not on a timer: it is big.
 void poll_spools(SpoolStore &st, FetchListFn fetch, void *ctx);

@@ -5,6 +5,10 @@
 #include "ui/fonts.h"
 #include "ui/icons.h"
 #include "ui/ui_internal.h"
+#include "bambuddy/command_rules.h"
+#include "features/status/status_view.h"
+#include "ui/button_kind.h"
+#include "ui/format.h"
 
 #include <cstdio>
 #include <cstring>

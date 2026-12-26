@@ -1,6 +1,6 @@
 #include "features/queue/queue_text.h"
 #include "bambuddy/api.h"
-#include "features/status/status_view.h"
+#include "ui/format.h"
 
 #include <cstdio>
 
@@ -103,14 +103,6 @@ void queue_counts(char *out, size_t size, const QueueInfo &i)
   int n = snprintf(out, size, "%d job%s", i.total, i.total == 1 ? "" : "s");
   if (i.staged && n < (int)size) n += snprintf(out + n, size - n, DOT "%d staged", i.staged);
   if (i.scheduled && n < (int)size) snprintf(out + n, size - n, DOT "%d scheduled", i.scheduled);
-}
-
-void queue_hint(char *out, size_t size, const QueueInfo &i)
-{
-  if (i.state == QueueState::None) snprintf(out, size, "Asking Bambuddy...");
-  else if (i.state == QueueState::Failed) snprintf(out, size, "Not available");
-  else if (i.pending == 0) snprintf(out, size, "Empty");
-  else snprintf(out, size, "%d job%s waiting", i.pending, i.pending == 1 ? "" : "s");
 }
 
 void queue_problem(char *out, size_t size, const QueueInfo &i)

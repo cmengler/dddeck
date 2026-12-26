@@ -1,9 +1,9 @@
 // One button for the whole UI, so a tap, a hold and "nothing can be pressed right now" look
 // and behave the same everywhere.
 #pragma once
+#include "ui/button_kind.h"
 #include <stdint.h>
 #include <lvgl.h>
-#include "features/status/status_view.h"
 
 // A hold button fills from the left while the finger stays, and acts when it is full; letting
 // go early empties it. A tap button acts on release. Either calls `fire` once.

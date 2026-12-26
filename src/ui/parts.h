@@ -1,6 +1,7 @@
 // The pieces the Queue and the job editing screens are made of. All sizes are mockup pixels.
 #pragma once
 #include "ui/ui_internal.h"
+#include "ui/button_kind.h"
 
 static const uint32_t C_PICKED = 0x12262A; // behind what is chosen, with a teal border
 static const int PAD = 8, HEAD_H = 40, TOP = 54, BODY_H = 210, INNER_W = 464;

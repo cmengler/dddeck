@@ -4,6 +4,10 @@
 #include "ui/fonts.h"
 #include "ui/icons.h"
 #include "ui/parts.h"
+#include "features/maintenance/maintenance_text.h"
+#include "ui/button_kind.h"
+
+#include <initializer_list>
 
 // Mockup pixels.
 static const int BUTTON_H = 48, BUTTON_Y = 272 - PAD - BUTTON_H;

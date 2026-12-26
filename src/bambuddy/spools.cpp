@@ -1,5 +1,6 @@
 #include "bambuddy/spools.h"
 #include "bambuddy/parse.h"
+#include "bambuddy/text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -21,22 +22,6 @@ void spools_filter(JsonDocument &filter)
     filter[k] = true;
 }
 
-uint32_t parse_rgb(const char *hex)
-{
-  if (!hex) return 0;
-  if (*hex == '#') hex++;
-  size_t n = strlen(hex);
-  if (n != 6 && n != 8) return 0;
-  uint32_t v = 0;
-  for (int i = 0; i < 6; i++) {
-    char c = hex[i];
-    int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-    if (d < 0) return 0;
-    v = v << 4 | (uint32_t)d;
-  }
-  return v;
-}
-
 void spool_name(char *out, size_t size, const char *brand, const char *subtype, const char *color)
 {
   char raw[96];
@@ -45,12 +30,6 @@ void spool_name(char *out, size_t size, const char *brand, const char *subtype, 
   const char *second = has(color) ? color : has(subtype) ? subtype : "";
   snprintf(raw, sizeof(raw), "%s%s%s", has(brand) ? brand : "", has(brand) && *second ? " " : "", second);
   copy_ascii(out, size, raw[0] ? raw : "Spool");
-}
-
-int bounded_grams(float grams)
-{
-  if (!(grams >= 0)) return 0;
-  return grams > 100000 ? 100000 : (int)(grams + 0.5f);
 }
 
 // The last word that names a colour counts: "Blue Grey" is a grey, "Orange Red" a red.

@@ -11,7 +11,11 @@
 #include "ui/ui_internal.h"
 #include "ui/parts.h"
 #include "features/filament/assign_view.h"
-#include "features/status/status_view.h"
+#include "bambuddy/command_rules.h"
+#include "bambuddy/service.h"
+#include "bambuddy/text.h"
+#include "ui/button_kind.h"
+#include "ui/format.h"
 
 #include <cstdio>
 #include <cstring>

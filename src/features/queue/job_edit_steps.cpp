@@ -1,6 +1,6 @@
 #include "features/queue/job_edit_steps.h"
 #include "bambuddy/api.h"
-#include "features/status/status_view.h"
+#include "ui/format.h"
 
 #include <cstdio>
 #include <cstring>

@@ -4,6 +4,7 @@
 #include "bambuddy/print_queue.h"
 #include "bambuddy/response_json.h"
 #include "bambuddy/spools.h"
+#include "bambuddy/text.h"
 
 #include <cctype>
 #include <cstdio>

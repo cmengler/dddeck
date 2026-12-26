@@ -5,7 +5,8 @@
 #include "app/ui_app.h"
 #include "features/home/home_screen.h"
 #include "ui/ui_internal.h"
-#include "features/status/status_view.h"
+#include "ui/button_kind.h"
+#include "ui/format.h"
 
 #include <cstdio>
 #include <cstring>

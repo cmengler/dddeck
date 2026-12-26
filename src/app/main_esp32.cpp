@@ -14,6 +14,7 @@
 #include "features/setup/setup_web.h"
 #include "app/ui_app.h"
 #include "platform/version.h"
+#include "bambuddy/service.h"
 
 static const char *SETUP_AP = "DDDeck-Setup";
 static const uint32_t PORTAL_TIMEOUT_S = 600;

@@ -2,7 +2,6 @@
 #pragma once
 #include <lvgl.h>
 #include "bambuddy/model.h"
-#include "features/status/status_view.h"
 #include "ui/theme.h"
 #include "ui/session.h"
 #include "ui/widgets.h"

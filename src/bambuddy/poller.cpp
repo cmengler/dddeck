@@ -3,6 +3,8 @@
 #include "bambuddy/api.h"
 #include "bambuddy/parse.h"
 #include "bambuddy/print_queue.h"
+#include "bambuddy/spools.h"
+#include "bambuddy/text.h"
 
 #include <cstdio>
 #include <cstring>

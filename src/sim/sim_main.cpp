@@ -49,6 +49,9 @@
 #include "app/ui_app.h"
 #include "features/home/home_screen.h"
 #include "ui/ui_internal.h"
+#include "bambuddy/command_rules.h"
+#include "bambuddy/service.h"
+#include "features/maintenance/maintenance_text.h"
 
 static Snapshot cur;
 static const int screenW = 480, screenH = 272;

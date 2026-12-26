@@ -7,6 +7,8 @@
 #include "ui/ui_internal.h"
 #include "ui/parts.h"
 #include "features/filament/assign_view.h"
+#include "bambuddy/service.h"
+#include "bambuddy/spools.h"
 
 #include <Arduino.h>
 #include <cstdio>

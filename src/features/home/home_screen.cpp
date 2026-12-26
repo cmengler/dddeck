@@ -5,7 +5,9 @@
 #include "app/ui_app.h"
 #include "features/filament/assign_screen.h"
 #include "ui/parts.h"
-#include "features/queue/queue_text.h"
+#include "bambuddy/service.h"
+#include "features/home/home_text.h"
+#include "ui/button_kind.h"
 
 #include <cstdio>
 #include <cstring>

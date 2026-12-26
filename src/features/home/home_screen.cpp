@@ -52,18 +52,8 @@ static void card_fire(lv_event_t *e)
 // It restarts the panel into its settings, and erases nothing.
 static void reset_fire(UiButton &b)
 {
-  ui_show(b.fill, false);
+  ui_button_empty(b);
   ui_open_settings();
-}
-
-// The hint is too dim to read over what the hold has filled. Added after the button's own handler.
-static void reset_ink(lv_event_t *e)
-{
-  const lv_event_code_t code = lv_event_get_code(e);
-  if (code != LV_EVENT_PRESSING && code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST) return;
-  const lv_color_t ink = lv_color_hex(lv_obj_has_flag(btnReset.fill, LV_OBJ_FLAG_HIDDEN) ? C_PRINT_DIM : C_TEXT);
-  lv_obj_set_style_text_color(lblHint[RESET], ink, 0);
-  lv_obj_set_style_image_recolor(hintIcon, ink, 0);
 }
 
 // The whole card is the button. Its words are the card's own, so the button's label stays away.
@@ -76,7 +66,6 @@ static lv_obj_t *build_reset(int x, int y)
   lv_obj_add_flag(btnReset.label, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_radius(btnReset.fill, print_px(14), 0);
   lv_obj_set_style_bg_color(btnReset.fill, lv_color_hex(C_CARET_OFF), 0);
-  lv_obj_add_event_cb(btnReset.btn, reset_ink, LV_EVENT_ALL, nullptr);
   return btnReset.btn;
 }
 
@@ -115,6 +104,10 @@ static void build_card(int i)
     hintIcon = ui_icon(hint, &icon_hold_sm, C_PRINT_DIM);
   }
   lblHint[i] = text(hint, Text::Hint, C_PRINT_DIM, look.hint, i != RESET);
+  if (i == RESET) { // the hint is too dim to read over the fill
+    btnReset.lit[0] = lblHint[i];
+    btnReset.lit[1] = hintIcon;
+  }
 }
 
 static void build()

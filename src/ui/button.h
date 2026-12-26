@@ -19,10 +19,16 @@ struct UiButton {
   uint64_t id = 0, idAtPress = UINT64_MAX;
   uint32_t downAt = 0;
   bool fired = false, swallowed = false;
+  // What turns light while a hold fills the button under it: its label, unless its owner has
+  // others, and an icon. `ink` is what they go back to.
+  lv_obj_t *lit[2] = {};
+  bool isLit = false;
+  lv_color_t ink = {};
 };
 
 void ui_button_create(UiButton &b, lv_obj_t *parent, void (*fire)(UiButton &), int tag = 0);
 // What it says and does. `id` tells one action from another (see UiButton::id).
 void ui_button_set(UiButton &b, const char *text, Kind kind, bool hold, Icon icon = Icon::None, uint64_t id = 0);
+void ui_button_empty(UiButton &b); // takes back what the hold has filled
 // A button that can't be pressed right now is grey and takes no touch.
 void ui_button_enable(UiButton &b, bool on);

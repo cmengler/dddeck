@@ -85,21 +85,6 @@ static void done_fire(UiButton &)
 
 // ---------------------------------------------------------------- the button
 
-// The words and the icon turn white over what the hold has filled, and back when it is let go.
-// Added after the button's own handler, so the fill is already as wide as it will be drawn.
-static void hold_ink(lv_event_t *e)
-{
-  const lv_event_code_t code = lv_event_get_code(e);
-  if (code != LV_EVENT_PRESSING && code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST) return;
-  IconButton &k = *(IconButton *)lv_event_get_user_data(e);
-  if (!k.b.fill) return;
-  const bool filling = !lv_obj_has_flag(k.b.fill, LV_OBJ_FLAG_HIDDEN);
-  // The border keeps the button's resting look, but the words need their own colour back.
-  const lv_color_t ink = filling ? lv_color_white() : lv_obj_get_style_text_color(k.b.btn, 0);
-  lv_obj_set_style_text_color(k.b.label, ink, 0);
-  lv_obj_set_style_image_recolor(k.icon, ink, 0);
-}
-
 struct HoldLook {
   uint32_t border, ink, ground;
   bool filled; // `ground` is drawn
@@ -111,7 +96,6 @@ static void draw_hold(const char *words, const lv_image_dsc_t *glyph, const Hold
   ui_button_set(b, words, Kind::Quiet, true, Icon::None, (uint64_t)(uint32_t)task.id);
   ui_button_enable(b, on);
   ui_outline_button(b, look.border, look.ink, Text::Button);
-  lv_obj_set_style_text_color(b.btn, lv_color_hex(look.ink), 0); // for hold_ink to go back to
   if (look.filled) {
     lv_obj_set_style_bg_opa(b.btn, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(b.btn, lv_color_hex(look.ground), 0);
@@ -221,7 +205,6 @@ static void build()
   lblPrinter = h.sub;
   build_card();
   make_button(btnDone, box, done_fire, 0, PAD, BUTTON_Y, INNER_W, BUTTON_H);
-  lv_obj_add_event_cb(btnDone.b.btn, hold_ink, LV_EVENT_ALL, &btnDone);
 }
 
 void task_draw(const Snapshot &s)

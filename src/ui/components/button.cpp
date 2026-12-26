@@ -69,7 +69,7 @@ void make_button(IconButton &k, lv_obj_t *parent, void (*fire)(UiButton &), int 
   k = IconButton();
   ui_button_create(k.b, parent, fire, tag);
   place_button(k.b, x, y, w, h);
-  k.icon = ui_icon(k.b.btn, &icon_hold, C_TEXT);
+  k.icon = k.b.lit[1] = ui_icon(k.b.btn, &icon_hold, C_TEXT);
   lv_obj_add_flag(k.icon, LV_OBJ_FLAG_IGNORE_LAYOUT);
 }
 

@@ -285,7 +285,7 @@ void panel_create(lv_obj_t *mainBox)
     ui_button_create(btn[i], btnRow, action_fire, i);
     lv_obj_set_height(btn[i].btn, lv_pct(100));
     lv_obj_set_flex_grow(btn[i].btn, 1);
-    btnIcon[i] = ui_icon(btn[i].btn, &icon_hold, C_PRINT_BTN_TEXT);
+    btnIcon[i] = btn[i].lit[1] = ui_icon(btn[i].btn, &icon_hold, C_PRINT_BTN_TEXT);
     lv_obj_add_flag(btnIcon[i], LV_OBJ_FLAG_IGNORE_LAYOUT);
     ui_show(btnIcon[i], false);
   }
@@ -331,7 +331,7 @@ void panel_create(lv_obj_t *mainBox)
   lv_obj_set_size(btnSettings.btn, print_px(220), print_px(BUTTON_H));
   lv_obj_align(btnSettings.btn, LV_ALIGN_BOTTOM_RIGHT, print_px(-PAD), print_px(-PAD));
   ui_button_set(btnSettings, "Open settings", Kind::Neutral, true);
-  imgSettings = ui_icon(btnSettings.btn, &icon_hold, C_PRINT_BTN_TEXT);
+  imgSettings = btnSettings.lit[1] = ui_icon(btnSettings.btn, &icon_hold, C_PRINT_BTN_TEXT);
   lv_obj_add_flag(imgSettings, LV_OBJ_FLAG_IGNORE_LAYOUT);
 
 #ifdef PANEL_STATUS_CYCLE

@@ -68,7 +68,7 @@ static void style_print_buttons()
       lv_obj_set_style_text_font(btnSym[i], ui.medium, 0);
     }
     if (!btnHold[i]) {
-      btnHold[i] = ui_icon(b.btn, &icon_hold, C_PRINT_STOP_TEXT);
+      btnHold[i] = b.lit[1] = ui_icon(b.btn, &icon_hold, C_PRINT_STOP_TEXT);
       lv_obj_add_flag(btnHold[i], LV_OBJ_FLAG_IGNORE_LAYOUT);
     }
     const char *symbol = under_way ? ""

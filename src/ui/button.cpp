@@ -28,6 +28,16 @@ static void style_button(UiButton &b)
   if (b.fill) lv_obj_set_style_bg_color(b.fill, lv_color_hex(fill), 0);
 }
 
+static void light(UiButton &b, bool on)
+{
+  if (on == b.isLit) return;
+  b.isLit = on;
+  if (on) b.ink = lv_obj_get_style_text_color(b.lit[0], 0);
+  const lv_color_t now = on ? lv_color_hex(C_TEXT) : b.ink;
+  lv_obj_set_style_text_color(b.lit[0], now, 0);
+  if (b.lit[1]) lv_obj_set_style_image_recolor(b.lit[1], now, 0);
+}
+
 static void set_fill(UiButton &b, uint32_t elapsed)
 {
   if (!b.fill) return;
@@ -35,8 +45,7 @@ static void set_fill(UiButton &b, uint32_t elapsed)
   int w = (int)((int64_t)lv_obj_get_width(lv_obj_get_parent(b.fill)) * elapsed / HOLD_MS);
   lv_obj_set_width(b.fill, w);
   ui_show(b.fill, w > 0);
-  // Stop's light red words would vanish against its red fill.
-  if (b.kind == Kind::Stop && b.enabled) lv_obj_set_style_text_color(b.label, lv_color_hex(w > 0 ? C_TEXT : C_BAD_TEXT), 0);
+  light(b, w > 0); // its own colour is hard to read on the fill
 }
 
 static void button_event(lv_event_t *e)
@@ -93,6 +102,7 @@ void ui_button_create(UiButton &b, lv_obj_t *parent, void (*fire)(UiButton &), i
   lv_obj_set_style_text_align(b.label, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_style_text_line_space(b.label, 0, 0);
   lv_label_set_text(b.label, "");
+  b.lit[0] = b.label;
   lv_obj_center(b.label);
   lv_obj_add_event_cb(b.btn, button_event, LV_EVENT_ALL, &b);
   style_button(b);
@@ -134,6 +144,8 @@ void ui_button_set(UiButton &b, const char *text, Kind kind, bool hold, Icon ico
   set_fill(b, 0);
   style_button(b);
 }
+
+void ui_button_empty(UiButton &b) { set_fill(b, 0); }
 
 void ui_button_enable(UiButton &b, bool on)
 {

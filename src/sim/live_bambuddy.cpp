@@ -15,34 +15,10 @@
 #include "sim/state.h"
 #include "sim/fake_bambuddy.h"
 
-Poller poller;
-
-// Live mode, mirroring the panel's background task: list printers first, and while the list is
-// on screen keep reading the fleet instead of one printer's queue.
-static Roster liveRoster;
-
-static bool liveFleet = false;
-static bool liveQueue = true; // and the whole queue, for Home and the Queue screen
+PollSession session;
 static bool liveDiscover = true;
 bool livePollSoon = false;
-static uint32_t liveNamesAt = 0;
 int savedPrinterId = 0; // BAMBUDDY_PRINTER, when it was set
-
-// The previous printer's job must not flash under the new one's name.
-static void reset_live_printer(int id)
-{
-  uint32_t toastSeq = cur.toastSeq;
-  cur = Snapshot();
-  cur.toastSeq = toastSeq;
-  cur.printerId = id;
-  poller.printerId = id;
-  poller.tasksStale = poller.settingsStale = poller.assignedStale = true;
-  poller.tasksPolledAt = poller.settingsPolledAt = poller.assignedPolledAt = 0;
-  poller.misses = 0;
-  poller.workedOnId = 0;
-  poller.answeredAt = 0;
-  poller.refusedArchive = poller.refusedRun = 0;
-}
 
 void panel_select_printer(int id)
 {
@@ -50,29 +26,21 @@ void panel_select_printer(int id)
     cur.printerId = id; // the screenshot tour checks the tap landed on this printer
     return;
   }
-  bool wasFleet = liveFleet;
-  liveFleet = false;
-  if (id <= 0) return;
-  if (id != poller.printerId) {
-    reset_live_printer(id);
-    livePollSoon = true; // the list stays up until this printer's first status
-  } else {
-    poller.printerId = id;
-    cur.printerId = id;
-    if (wasFleet) livePollSoon = true;
-  }
+  const bool wasFleet = session.fleet;
+  // Another one: the list stays up until its first status.
+  if (session_select(session, cur, id) || (wasFleet && id > 0)) livePollSoon = true;
 }
 
 static void watch_fleet(bool queue)
 {
   if (!live) return;
-  liveFleet = true;
-  liveQueue = queue;
+  session_watch_fleet(session, queue);
   livePollSoon = true;
 }
 
 void panel_show_printers() { watch_fleet(false); }
 void panel_show_queue() { watch_fleet(true); }
+
 std::string env(const char *name) { const char *v = getenv(name); return v ? v : ""; }
 
 bool safe_url(const std::string &s)
@@ -143,39 +111,26 @@ int fetch_list(const char *path, const JsonDocument &filter, EachFn each, void *
   return code == 200 && !read_each(reader, filter, each, eachCtx) ? ERR_BAD_JSON : code;
 }
 
-// A roster attempt. A failed first list is not shown: the screen would treat it as "no
-// printers" and never open the list when the next attempt works.
-static void live_read_roster(bool withStatus)
-{
-  bool first = !liveRoster.attempted;
-  bool ok = poll_roster(liveRoster, fetch, nullptr, withStatus);
-  if (ok || first) {
-    liveRoster.attempted = true;
-    liveRoster.seq++;
-  }
-  if (ok || !withStatus) liveNamesAt = millis();
-  if (ok) ui_set_roster(liveRoster);
-}
+static void queue_read() { printf("[sim] queue: %d, %d jobs\n", queueStore.info.code, queueStore.info.total); }
 
 void live_poll()
 {
+  static uint32_t shownRoster = 0;
   bool listed = false;
   if (liveDiscover) {
-    live_read_roster(true);
-    if (!liveRoster.known && savedPrinterId <= 0) return; // ask again on the next poll
-    listed = liveRoster.known;
+    session_read_roster(session, fetch, nullptr, true);
+    if (!session.roster.known && savedPrinterId <= 0) return; // ask again on the next poll
+    listed = session.roster.known;
     liveDiscover = false;
-    liveFleet = true; // Home keeps the fleet counts until a printer is opened
+    session.fleet = true; // Home keeps the fleet counts until a printer is opened
   }
-
-  if (liveFleet) {
-    if (liveQueue) {
-      poll_queue(queueStore, fetch, nullptr, (uint32_t)time(nullptr)); // the panel goes by the server's clock
-      printf("[sim] queue: %d, %d jobs\n", queueStore.info.code, queueStore.info.total);
-    }
-    if (!listed) live_read_roster(true);
-  } else if (poller.printerId > 0) {
-    poll_once(poller, cur, fetch, nullptr);
-    if (millis() - liveNamesAt >= ROSTER_NAMES_MS) live_read_roster(false);
+  // The panel goes by the server's clock.
+  if (session.fleet || session.poller.printerId > 0)
+    session_poll(session, cur, queueStore, fetch, nullptr, (uint32_t)time(nullptr), queue_read, listed);
+  // A failed first list is not shown: the screen would treat it as "no printers" and never open
+  // the list when the next attempt works.
+  if (session.roster.known && session.roster.seq != shownRoster) {
+    shownRoster = session.roster.seq;
+    ui_set_roster(session.roster);
   }
 }

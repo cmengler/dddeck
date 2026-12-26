@@ -15,7 +15,7 @@
 // panel would send; nothing is ever sent anywhere, in live mode either.
 //
 // What is the panel's own code here: app/, features/ and ui/, the parsing, the request building and the polling
-// round (poller.cpp). What is stood in for: the display and touch drivers, the background task
+// round (poll_session.cpp). What is stood in for: the display and touch drivers, the background task
 // and HTTP (curl, in this thread), the LED, and Bambuddy itself in made-up mode.
 #include <SDL2/SDL.h>
 #include <lvgl.h>
@@ -163,7 +163,7 @@ int main(int argc, char **argv)
       long id = strtol(env("BAMBUDDY_PRINTER").c_str(), nullptr, 10);
       if (errno || id <= 0 || id > INT_MAX) return 2;
       savedPrinterId = (int)id;
-      poller.printerId = savedPrinterId;
+      session.poller.printerId = savedPrinterId;
       cur.printerId = savedPrinterId; // outlined on the list before its status has arrived
     }
   }

@@ -409,7 +409,7 @@ void bambuddy_tick()
     sent.waiting = false;
     cur.answeredRequest = sent.request;
     Request r;
-    bool any = command_request(sent.job, live ? poller.printerId : 1, r);
+    bool any = command_request(sent.job, live ? session.poller.printerId : 1, r);
     static char places[QUEUE_BODY_SIZE];
     const char *body = r.body;
     if (sent.job.cmd == Command::QueueMove && queue_move_body(queueStore, sent.job.arg, sent.job.arg2, places, sizeof(places))) body = places;

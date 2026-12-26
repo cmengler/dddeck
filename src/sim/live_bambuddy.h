@@ -1,10 +1,10 @@
 // Live mode: a real Bambuddy, read only, over curl.
 #pragma once
 #include <string>
-#include "bambuddy/poller.h"
+#include "bambuddy/poll_session.h"
 #include "bambuddy/response_json.h"
 
-extern Poller poller;
+extern PollSession session;
 extern bool livePollSoon;
 extern int savedPrinterId; // BAMBUDDY_PRINTER, when it was set
 std::string env(const char *name);

@@ -1,8 +1,7 @@
 #include "bambuddy/service.h"
 #include "bambuddy/model.h"
 #include "bambuddy/api.h"
-#include "bambuddy/poller.h"
-#include "bambuddy/print_queue.h"
+#include "bambuddy/poll_session.h"
 #include "bambuddy/job_edit.h"
 #include "platform/settings.h"
 #include "bambuddy/http_client_esp32.h"
@@ -22,7 +21,7 @@ static const uint32_t SETTLE_MS = 400; // give the printer a moment after a comm
 static Snapshot shared;
 static SemaphoreHandle_t lock;
 static QueueHandle_t commands;
-static Poller poller;
+static PollSession session; // only the task changes it
 static Snapshot local; // worked on by the background task, then published in one go
 struct QueuedCommand {
   Job job;
@@ -53,7 +52,6 @@ static void publish_queue()
   }
   xSemaphoreGive(lock);
 }
-
 
 static bool begin_request(HTTPClient &http, WiFiClient &client, const char *path)
 {
@@ -151,10 +149,10 @@ static void process_command(const QueuedCommand &command)
 {
   const Job &job = command.job;
   // Read the relevant records again before acting. Only this task owns the HTTP client.
-  if (job.cmd == Command::PerformTask) poller.tasksStale = true;
-  if (job.cmd == Command::AssignSpool || job.cmd == Command::UnassignSpool) poller.assignedStale = true;
-  if (job.cmd == Command::ClearPlate || job.cmd == Command::StartNext) poller.settingsStale = true;
-  poll_once(poller, local, fetch, nullptr);
+  if (job.cmd == Command::PerformTask) session.poller.tasksStale = true;
+  if (job.cmd == Command::AssignSpool || job.cmd == Command::UnassignSpool) session.poller.assignedStale = true;
+  if (job.cmd == Command::ClearPlate || job.cmd == Command::StartNext) session.poller.settingsStale = true;
+  poll_once(session.poller, local, fetch, nullptr);
   Request r;
   CommandReply reply;
   int code = command_stale(job, local, command.expected, millis() - command.queuedAt);
@@ -170,7 +168,7 @@ static void process_command(const QueuedCommand &command)
   local.answeredRequest = command.request;
   ++local.toastSeq;
   publish_toast();
-  poller_after_command(poller, job, code);
+  poller_after_command(session.poller, job, code);
   vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
 }
 
@@ -242,9 +240,9 @@ static void process_queue_command(const QueuedCommand &command)
   xSemaphoreGive(lock);
 }
 
-// What the screen asked for between polls. The task is the only one that changes `poller`.
+// What the screen asked for between polls.
 static TaskHandle_t worker = nullptr;
-static Roster localRoster, sharedRoster;
+static Roster sharedRoster;
 struct Wish {
   uint32_t seq = 0;
   bool fleet = false;
@@ -253,9 +251,6 @@ struct Wish {
 };
 static Wish wish, applied;
 static bool discover = true;
-static bool fleet = false;
-static bool wholeQueue = true; // with the fleet; Home, the first screen, counts the jobs
-static uint32_t namesAt = 0;
 
 static void wish_for(bool toFleet, bool queue, int printerId)
 {
@@ -269,23 +264,6 @@ static void wish_for(bool toFleet, bool queue, int printerId)
   if (worker) xTaskNotifyGive(worker);
 }
 
-// The previous printer's job must not flash under the new one's name.
-static void reset_printer(int id)
-{
-  uint32_t toastSeq = local.toastSeq;
-  local = Snapshot();
-  local.toastSeq = toastSeq;
-  local.printerId = id;
-  local.seq = 0;
-  poller.printerId = id;
-  poller.tasksStale = poller.settingsStale = poller.assignedStale = true;
-  poller.tasksPolledAt = poller.settingsPolledAt = poller.assignedPolledAt = 0;
-  poller.misses = 0;
-  poller.workedOnId = 0;
-  poller.answeredAt = 0;
-  poller.refusedArchive = poller.refusedRun = 0;
-}
-
 static void apply_wish()
 {
   Wish w;
@@ -295,11 +273,8 @@ static void apply_wish()
   if (w.seq == applied.seq) return;
   applied = w;
   discover = false;
-  fleet = w.fleet;
-  wholeQueue = w.queue;
-  if (w.fleet || w.printerId <= 0) return;
-  if (w.printerId != poller.printerId) reset_printer(w.printerId);
-  else poller.printerId = w.printerId;
+  if (w.fleet) session_watch_fleet(session, w.queue);
+  else session_select(session, local, w.printerId);
 }
 
 // A command queued for the printer we just left is not sent on to the next one.
@@ -312,24 +287,12 @@ static void reject_queued(const QueuedCommand &command)
   local.toastSeq++;
 }
 
-static void read_roster(bool withStatus)
-{
-  bool first = !localRoster.attempted;
-  bool ok = poll_roster(localRoster, fetch, nullptr, withStatus);
-  if (ok || first) {
-    localRoster.attempted = true;
-    localRoster.seq++;
-  }
-  // A failed refresh waits out the minute too, or a silent server would be asked on every pass.
-  if (ok || !withStatus) namesAt = millis();
-}
-
 static void task(void *)
 {
   worker = xTaskGetCurrentTaskHandle();
   uint32_t healthAt = 0;
   for (;;) {
-    uint32_t wait = (local.seq || localRoster.attempted) ? POLL_MS : 0;
+    uint32_t wait = (local.seq || session.roster.attempted) ? POLL_MS : 0;
     ulTaskNotifyTake(pdTRUE, wait ? pdMS_TO_TICKS(wait) : 0);
 
     QueuedCommand command;
@@ -349,32 +312,23 @@ static void task(void *)
     // The first pass lists printers before any wish, so a wake at startup cannot skip it.
     bool listed = false;
     if (discover) {
-      read_roster(true);
+      session_read_roster(session, fetch, nullptr, true);
       listed = true;
       discover = false;
       // Home keeps reading the fleet until a printer is opened.
-      fleet = true;
+      session.fleet = true;
     } else {
       apply_wish();
     }
 
-    if (fleet) {
-      if (received) reject_queued(command);
-      if (wholeQueue) {
-        poll_queue(taskQueue, fetch, nullptr, serverNow);
-        publish_queue();
-      }
-      if (!listed) read_roster(true);
-    } else {
-      if (received) process_command(command);
-      poll_once(poller, local, fetch, nullptr);
-      if (received) local.settledRequest = command.request;
-      if (millis() - namesAt >= ROSTER_NAMES_MS) read_roster(false);
-    }
+    if (received && session.fleet) reject_queued(command);
+    else if (received) process_command(command);
+    session_poll(session, local, taskQueue, fetch, nullptr, serverNow, publish_queue, listed);
+    if (received) local.settledRequest = command.request;
 
     xSemaphoreTake(lock, portMAX_DELAY);
     shared = local;
-    sharedRoster = localRoster;
+    sharedRoster = session.roster;
     xSemaphoreGive(lock);
 
     if (millis() - healthAt >= HEALTH_LOG_MS) {
@@ -388,7 +342,7 @@ static void task(void *)
 
 bool bambuddy_begin()
 {
-  poller.printerId = settings.printerId;
+  session.poller.printerId = settings.printerId;
   local.printerId = settings.printerId; // so the list can outline it before a status has arrived
   lock = xSemaphoreCreateMutex();
   commands = xQueueCreate(4, sizeof(QueuedCommand));

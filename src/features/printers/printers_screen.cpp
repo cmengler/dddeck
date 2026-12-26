@@ -14,6 +14,7 @@
 #include "ui/button.h"
 #include "ui/command.h"
 #include "ui/metrics.h"
+#include "ui/parts.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
 
@@ -23,15 +24,12 @@
 static const int MARGIN = 8;
 static const int CARD_GAP = 8;
 static const int RAIL_GAP = 8; // on both sides of the page buttons
-static const int DOT = 6;
-static const int DOT_GAP = 8;
-static const int MAX_PAGES = (MAX_PRINTERS + PRINTER_PAGE - 1) / PRINTER_PAGE;
 
 static lv_obj_t *listBox = nullptr;
 static lv_obj_t *lblEmpty;
 static lv_obj_t *row[PRINTER_PAGE], *lblName[PRINTER_PAGE], *lblModel[PRINTER_PAGE];
 static lv_obj_t *lblState[PRINTER_PAGE], *lblPct[PRINTER_PAGE], *bar[PRINTER_PAGE];
-static lv_obj_t *dot[MAX_PAGES];
+static lv_obj_t *lblPage;
 static UiButton btnBack, btnUp, btnDown, btnHome;
 static int page = 0;
 static int highlightId = 0; // the printer being managed, outlined on the list
@@ -159,12 +157,7 @@ static void build()
   lv_obj_set_size(btnDown.btn, px(TARGET), px(TARGET));
   ui_button_set(btnDown, LV_SYMBOL_DOWN, Kind::Quiet, false);
 
-  for (int i = 0; i < MAX_PAGES; i++) {
-    dot[i] = ui_plain(listBox);
-    lv_obj_set_size(dot[i], px(DOT), px(DOT));
-    lv_obj_set_style_bg_opa(dot[i], LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(dot[i], px(DOT / 2), 0);
-  }
+  lblPage = text(listBox, Text::LabelSmall, C_PRINT_DIM, "");
 
   const int cardW = (railX - RAIL_GAP - MARGIN - CARD_GAP) / 2;
   const int cardH = (bodyH - CARD_GAP) / 2;
@@ -297,26 +290,6 @@ static void style_card(int slot, const PrinterCard &card, bool on)
   }
 }
 
-static void place_dots(const PrinterWindow &w)
-{
-  int pages = w.pages < 1 ? 1 : w.pages > MAX_PAGES ? MAX_PAGES : w.pages;
-  const int railX = rail_x();
-  const int bodyTop = body_top();
-  const int bodyH = body_h();
-  int upBottom = bodyTop + TARGET + 4;
-  int downTop = bodyTop + bodyH - TARGET - 4;
-  int group = pages * DOT + (pages - 1) * DOT_GAP;
-  int y = upBottom + (downTop - upBottom - group) / 2;
-  int x = railX + (TARGET - DOT) / 2;
-  for (int i = 0; i < MAX_PAGES; i++) {
-    bool on = i < pages;
-    ui_show(dot[i], on);
-    if (!on) continue;
-    lv_obj_set_pos(dot[i], px(x), px(y + i * (DOT + DOT_GAP)));
-    lv_obj_set_style_bg_color(dot[i], lv_color_hex(i == w.page ? C_BLUE : C_GREY), 0);
-  }
-}
-
 static void draw(const Snapshot &, const Roster &)
 {
   build();
@@ -324,7 +297,12 @@ static void draw(const Snapshot &, const Roster &)
   page = w.page;
   page_arrow_look(btnUp, w.up);
   page_arrow_look(btnDown, w.down);
-  place_dots(w);
+  char line[16];
+  page_mark(line, sizeof(line), w.page, w.pages);
+  say(lblPage, line);
+  lv_obj_update_layout(lblPage);
+  lv_obj_set_pos(lblPage, px(rail_x() + TARGET / 2) - lv_obj_get_width(lblPage) / 2,
+                 px(body_top() + body_h() / 2) - lv_obj_get_height(lblPage) / 2);
 
   ui_show(lblEmpty, roster.count == 0);
   if (roster.count == 0) lv_label_set_text(lblEmpty, roster.known ? "No printers." : "Asking Bambuddy...");

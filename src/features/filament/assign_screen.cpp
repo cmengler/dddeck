@@ -204,7 +204,7 @@ static void build()
   const Header h = make_header(box, btnBack, head);
   lblTitle = h.title;
   lblHint = h.sub;
-  lblPage = text(box, Text::LabelTiny, C_PRINT_DIM, "");
+  lblPage = text(box, Text::LabelSmall, C_PRINT_DIM, "");
 
   const int cardW = (INNER_W - 8) / 2;
   for (int i = 0; i < 2; i++) {
@@ -325,8 +325,10 @@ static void draw(const Snapshot &s, const Roster &r)
                                                              : C_PRINT_DIM;
   say(lblHint, v.hint);
   lv_obj_set_style_text_color(lblHint, lv_color_hex(tone), 0);
-  say(lblPage, v.showPageLabel ? v.pageLabel : "");
-  lv_obj_align(lblPage, LV_ALIGN_TOP_RIGHT, print_px(-PAD), print_px(PAD + 13));
+  char mark[16] = "";
+  if (v.showSlots) page_mark(mark, sizeof(mark), v.page, v.pages);
+  say(lblPage, mark);
+  lv_obj_align(lblPage, LV_ALIGN_TOP_RIGHT, print_px(-PAD), print_px(PAD + 12));
 
   draw_card(PRINTER, v.printerFilled);
   draw_card(SPOOL, v.spoolFilled);

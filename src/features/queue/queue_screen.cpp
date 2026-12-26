@@ -35,7 +35,6 @@
 // Mockup pixels.
 static const int ROW_GAP = 4;
 static const int ROW_H = (BODY_H - (QUEUE_ROWS - 1) * ROW_GAP) / QUEUE_ROWS;
-static const int MAX_DOTS = 6; // what fits between the arrows; more pages are counted instead
 
 enum class Pane : uint8_t { List, Job, Remove };
 
@@ -51,9 +50,9 @@ static const uint32_t JOB_IDLE_MS = 60000; // a job left open goes back to the l
 static lv_obj_t *box, *head, *lblTitle, *lblSub;
 static UiButton btnBack;
 // list
-static lv_obj_t *listPane, *rail, *row[QUEUE_ROWS], *lblPlace[QUEUE_ROWS], *lblName[QUEUE_ROWS], *lblLine[QUEUE_ROWS];
-static lv_obj_t *pill[QUEUE_ROWS], *lblPill[QUEUE_ROWS], *dot[MAX_DOTS], *lblPages;
-static UiButton btnUp, btnDown;
+static lv_obj_t *listPane, *row[QUEUE_ROWS], *lblPlace[QUEUE_ROWS], *lblName[QUEUE_ROWS], *lblLine[QUEUE_ROWS];
+static lv_obj_t *pill[QUEUE_ROWS], *lblPill[QUEUE_ROWS];
+static Pager pager;
 static int rowId[QUEUE_ROWS], pressedId = 0;
 // instead of rows: nothing queued, or no list
 static lv_obj_t *emptyPane, *emptyRing, *lblEmpty, *lblEmptyWhy;
@@ -194,17 +193,7 @@ static void build_list()
     pill[i] = make_pill(r, lblPill[i]);
   }
 
-  rail = part(listPane, INNER_W - RAIL_W, 0, RAIL_W, BODY_H);
-  make_symbol(btnUp, rail, LV_SYMBOL_UP, page_fire, -1, 0, 0, RAIL_W, ARROW_H);
-  make_symbol(btnDown, rail, LV_SYMBOL_DOWN, page_fire, 1, 0, BODY_H - ARROW_H, RAIL_W, ARROW_H);
-  for (lv_obj_t *&d : dot) {
-    d = part(rail, 0, 0, 8, 8);
-    lv_obj_set_style_radius(d, print_px(4), 0);
-    lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
-  }
-  lblPages = words(rail, Text::Label, C_PRINT_DIM);
-  lv_obj_set_width(lblPages, LV_SIZE_CONTENT);
-  lv_obj_center(lblPages);
+  make_pager(pager, listPane, page_fire);
 }
 
 static void build_empty()
@@ -318,17 +307,7 @@ static void draw_list()
     draw_pill(pill[i], lblPill[i], q);
   }
 
-  page_arrow_look(btnUp, w.up);
-  page_arrow_look(btnDown, w.down);
-  const bool dots = w.pages <= MAX_DOTS;
-  for (int i = 0; i < MAX_DOTS; i++) {
-    ui_show(dot[i], dots && i < w.pages);
-    lv_obj_align(dot[i], LV_ALIGN_CENTER, 0, print_px(i * 14 - (w.pages - 1) * 7));
-    lv_obj_set_style_bg_color(dot[i], lv_color_hex(i == w.page ? C_INFO_TEXT : C_PRINT_TRACK), 0);
-  }
-  ui_show(lblPages, !dots);
-  snprintf(text, sizeof(text), "%d/%d", w.page + 1, w.pages);
-  say(lblPages, text);
+  draw_pager(pager, w.page, w.pages);
 }
 
 static void draw_job()

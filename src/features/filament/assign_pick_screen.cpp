@@ -305,6 +305,9 @@ static void draw_materials(lv_obj_t *b)
   if (pages > 1) { // more than a screenful is rare: the arrows only come then
     page_arrow(btnPage[0], h, LV_SYMBOL_UP, page_fire, -1, INNER_W - 96, 0, 44, HEAD_H, page > 0);
     page_arrow(btnPage[1], h, LV_SYMBOL_DOWN, page_fire, 1, INNER_W - 44, 0, 44, HEAD_H, page + 1 < pages);
+    char mark[16];
+    page_mark(mark, sizeof(mark), page, pages);
+    lv_obj_align(text(h, Text::LabelSmall, C_PRINT_DIM, mark), LV_ALIGN_RIGHT_MID, print_px(-104), 0);
   }
 }
 

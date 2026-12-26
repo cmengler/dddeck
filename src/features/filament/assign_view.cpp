@@ -184,13 +184,6 @@ void resolveAssign(const AssignIn &in, AssignOut &out)
   if (out.page >= out.pages) out.page = out.pages - 1;
 
   out.showSlots = in.printer && in.slotsReady && slots > 0;
-  out.showPageLabel = in.printer && in.slotsReady && slots > 0;
-  if (out.showPageLabel) {
-    int first = out.page * ASSIGN_PAGE + 1;
-    int last = first + ASSIGN_PAGE - 1;
-    if (last > slots) last = slots;
-    snprintf(out.pageLabel, sizeof(out.pageLabel), "Slots %d-%d of %d", first, last, slots);
-  }
   if (!in.slotsReady) copy(out.printerKicker, sizeof(out.printerKicker), "PRINTER");
   else snprintf(out.printerKicker, sizeof(out.printerKicker), "PRINTER \xC2\xB7 %d SLOTS", slots);
 

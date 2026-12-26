@@ -52,6 +52,7 @@ static bool pickExact = false;
 static lv_obj_t *box;
 static UiButton btnHead[2], btnPage[2], btnStep[6], btnCancel;
 static IconButton btnNext;
+static Pager pager;
 
 // ---------------------------------------------------------------- small parts
 
@@ -112,11 +113,6 @@ static void outline_button(lv_obj_t *parent, const char *label, void (*fire)(UiB
   ui_button_set(btnCancel, label, Kind::Quiet, false);
   ui_button_enable(btnCancel, on);
   ui_outline_button(btnCancel, C_PRINT_QUIET, on ? C_PRINT_QUIET_TEXT : C_PRINT_OFF, Text::ButtonSmall);
-}
-
-static void page_button(int i, lv_obj_t *parent, const char *symbol, void (*fire)(UiButton &), int x, int y, int w, int h, bool on)
-{
-  page_arrow(btnPage[i], parent, symbol, fire, i ? 1 : -1, x, y, w, h, on);
 }
 
 // ---------------------------------------------------------------- what a tap does
@@ -336,12 +332,8 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
     on_tap(c, printer_tap, p.id);
   }
   if (pages > 1) {
-    page_button(0, b, LV_SYMBOL_UP, page_fire, INNER_W - 48, 0, 48, 52, page > 0);
-    page_button(1, b, LV_SYMBOL_DOWN, page_fire, INNER_W - 48, FOOT_Y - 6 - 52, 48, 52, page + 1 < pages);
-    snprintf(line, sizeof(line), "%d/%d", page + 1, pages);
-    lv_obj_t *l = text(b, Text::Label, C_PRINT_DIM, line);
-    lv_obj_update_layout(l);
-    lv_obj_set_pos(l, print_px(INNER_W - 24) - lv_obj_get_width(l) / 2, print_px((FOOT_Y - 6) / 2) - lv_obj_get_height(l) / 2);
+    make_pager(pager, b, page_fire, FOOT_Y - 6, 52);
+    draw_pager(pager, page, pages);
   }
   next_button(b, "Next", next_fire, job_can_go_on(step, draft, store.trays));
 }
@@ -423,8 +415,8 @@ static void draw_filament(lv_obj_t *b)
   for (int i = 0; i < JOB_FILAMENT_ROWS && page * JOB_FILAMENT_ROWS + i < j.filamentCount; i++)
     filament_row(b, page * JOB_FILAMENT_ROWS + i, i * (h + gap), w, h);
   if (pages > 1) {
-    page_button(0, b, LV_SYMBOL_UP, page_fire, INNER_W - 48, 0, 48, 72, page > 0);
-    page_button(1, b, LV_SYMBOL_DOWN, page_fire, INNER_W - 48, FOOT_Y - 6 - 72, 48, 72, page + 1 < pages);
+    make_pager(pager, b, page_fire, FOOT_Y - 6, 52);
+    draw_pager(pager, page, pages);
   }
   char cost[24];
   job_cost(cost, sizeof(cost), j);
@@ -476,8 +468,10 @@ static void draw_slots(lv_obj_t *b)
     else lv_obj_set_style_opa(c, LV_OPA_40, 0);
   }
   if (pages > 1) {
-    page_button(0, b, LV_SYMBOL_LEFT, page_fire, 0, 0, arrow, tileH, page > 0);
-    page_button(1, b, LV_SYMBOL_RIGHT, page_fire, INNER_W - arrow, 0, arrow, tileH, page + 1 < pages);
+    page_arrow(btnPage[0], b, LV_SYMBOL_LEFT, page_fire, -1, 0, 0, arrow, tileH, page > 0);
+    page_arrow(btnPage[1], b, LV_SYMBOL_RIGHT, page_fire, 1, INNER_W - arrow, 0, arrow, tileH, page + 1 < pages);
+    page_mark(line, sizeof(line), page, pages);
+    lv_obj_align(text(box, Text::LabelSmall, C_PRINT_DIM, line), LV_ALIGN_TOP_RIGHT, print_px(-PAD), print_px(PAD + 12));
   }
   switch_row(b, 0, tileH + 5, INNER_W, 44, "Force colour match", pickExact, exact_tap, 0);
   outline_button(b, "Cancel", back_fire, 0, INNER_W - NEXT_W - 8, true);

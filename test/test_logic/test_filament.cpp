@@ -350,8 +350,9 @@ static void test_assign_printer_only()
   TEST_ASSERT_FALSE(o.spoolFilled);
   TEST_ASSERT_TRUE(o.showSlots);
   TEST_ASSERT_FALSE(o.tilesLive);
-  TEST_ASSERT_TRUE(o.showPageLabel);
-  TEST_ASSERT_EQUAL_STRING("Slots 1-4 of 6", o.pageLabel);
+  TEST_ASSERT_TRUE(o.showSlots);
+  TEST_ASSERT_EQUAL_INT(0, o.page);
+  TEST_ASSERT_EQUAL_INT(2, o.pages);
   TEST_ASSERT_EQUAL_INT(4, o.tileCount);
   TEST_ASSERT_EQUAL_STRING("PRINTER \xC2\xB7 6 SLOTS", o.printerKicker);
   TEST_ASSERT_FALSE(o.prevOn);
@@ -431,7 +432,7 @@ static void test_assign_pages_six_slots()
   in.spool = true;
   AssignOut o;
   resolveAssign(in, o);
-  TEST_ASSERT_EQUAL_STRING("Slots 5-6 of 6", o.pageLabel);
+  TEST_ASSERT_EQUAL_INT(1, o.page);
   TEST_ASSERT_EQUAL_INT(2, o.tileCount);
   TEST_ASSERT_EQUAL_INT(5, o.tiles[0].number);
   TEST_ASSERT_EQUAL_INT(6, o.tiles[1].number);

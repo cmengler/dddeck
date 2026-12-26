@@ -88,8 +88,6 @@ struct AssignOut {
   char printerKicker[24] = "";
   char slotPlaceholder[40] = "";
   bool showSlots = false;
-  char pageLabel[40] = "";
-  bool showPageLabel = false;
   bool prevOn = false;
   bool nextOn = false;
   bool tilesLive = false;

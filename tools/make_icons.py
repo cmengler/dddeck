@@ -41,6 +41,7 @@ ICONS = {
     "icon_down": ("arrow_down.svg", 20),
     "icon_users": ("users.svg", 28),
     "icon_clock": ("clock.svg", 30),
+    "icon_clock_sm": ("clock.svg", 16),
     "icon_calendar": ("calendar.svg", 30),
     "icon_reread": ("rotate_ccw.svg", 20),
     "icon_close": ("close.svg", 20),

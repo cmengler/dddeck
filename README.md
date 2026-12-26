@@ -12,6 +12,9 @@ The screens start on Home: Bambuddy link, fleet counts, Printers, Assign and Que
 lives in `src/ui/logic/` and `src/ui/core/`. Pixel layout for this screen lives in
 `src/ui/480x272/`. Board pins and drivers are in [boards/README.md](boards/README.md).
 
+The wrench on a printer's screen opens Maintenance: its tasks, most urgent first. Hold Done to
+mark one done in Bambuddy, or hold Settings to open the panel's settings.
+
 ## Build and flash
 
 Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html).

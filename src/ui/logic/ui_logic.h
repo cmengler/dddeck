@@ -83,6 +83,7 @@ void describe_panel_offline(int code, int printerId, char *out, size_t size);
 void format_duration(char *out, size_t size, int minutes);  // "1h 05m", "45m"
 void format_left(char *out, size_t size, const Snapshot &s); // "1h 23m left"
 void format_due(char *out, size_t size, const Task &t);       // "Due in 8 print hours", "Overdue by 3 days"
+void format_task_counts(char *out, size_t size, const Snapshot &s); // "X1C · 1 due · 2 due soon"
 void format_lost(char *out, size_t size, const Snapshot &s);   // "No answer from Bambuddy for 40 s"
 
 void format_slot(char *out, size_t size, const Slot &slot);     // "A2", "HT-A", "Ext"

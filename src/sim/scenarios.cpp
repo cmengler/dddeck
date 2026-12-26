@@ -1,18 +1,19 @@
 #include "scenarios.h"
 #include "bambuddy_parse.h"
 
+#include <algorithm>
 #include <cstdio>
 
 static void set(char *dst, size_t size, const char *src) { snprintf(dst, size, "%s", src); }
 #define SET(field, text) set(field, sizeof(field), text)
 
-static void add_task(Snapshot &s, const char *name, int level, bool days, float left)
+static void add_task(Snapshot &s, const char *name, int level, TaskUnit unit, float left)
 {
   Task &t = s.tasks[s.taskCount];
   t.id = 100 + s.taskCount;
   SET(t.name, name);
   t.level = level;
-  t.days = days;
+  t.unit = unit;
   t.left = left;
   s.taskCount++;
   if (level == 2) s.tasksDue++;
@@ -46,13 +47,13 @@ static Snapshot base()
   s.settingsKnown = s.queueKnown = s.lastPrintKnown = true;
   s.requirePlateClear = true;
   s.tasksKnown = true;
-  add_task(s, "Clean Build Plate", 2, false, -3.2f);
-  add_task(s, "Lubricate Linear Rails", 1, false, 8.4f);
-  add_task(s, "Replace Carbon Filter", 0, true, 21);
-  add_task(s, "Clean Carbon Rods", 0, false, 42.9f);
-  add_task(s, "Clean Nozzle/Hotend", 0, false, 42.9f);
-  add_task(s, "Check Belt Tension", 0, false, 142.9f);
-  add_task(s, "Check PTFE Tube", 0, false, 442.9f);
+  add_task(s, "Clean Build Plate", 2, TaskUnit::Hours, -3.2f);
+  add_task(s, "Lubricate Linear Rails", 1, TaskUnit::Hours, 8.4f);
+  add_task(s, "Replace Carbon Filter", 0, TaskUnit::Days, 21);
+  add_task(s, "Clean Carbon Rods", 0, TaskUnit::Hours, 42.9f);
+  add_task(s, "Clean Nozzle/Hotend", 0, TaskUnit::Hours, 42.9f);
+  add_task(s, "Check Belt Tension", 0, TaskUnit::Hours, 142.9f);
+  add_task(s, "Check PTFE Tube", 0, TaskUnit::Hours, 442.9f);
   s.printerId = 1;
   s.reachable = s.everReachable = true;
   s.httpCode = 200;
@@ -234,6 +235,7 @@ static Snapshot idle()
   s.tasks[0].level = s.tasks[1].level = 0;
   s.tasks[0].left = 17;
   s.tasksDue = s.tasksWarn = 0;
+  std::stable_sort(s.tasks, s.tasks + s.taskCount, more_urgent);
   return s;
 }
 
@@ -480,28 +482,29 @@ static Snapshot tasks_unknown()
 static Snapshot tasks_one()
 {
   Snapshot s = tasks_none();
-  add_task(s, "Clean Build Plate", 1, false, 0.4f);
+  add_task(s, "Clean Build Plate", 1, TaskUnit::Hours, 0.4f);
   return s;
 }
 
-// As many as the panel keeps, with names as long as it keeps, and every wording of "due".
+// As many as the panel keeps, with a name longer than its row, and every unit and wording of "due".
 static Snapshot tasks_full()
 {
   Snapshot s = tasks_none();
-  add_task(s, "Replace HEPA and carbon filt", 2, true, -412);
-  add_task(s, "Lubricate the Z lead screws", 2, false, -0.4f);
-  add_task(s, "Clean Build Plate", 2, false, 0);
-  add_task(s, "Check Belt Tension", 1, true, 1);
-  add_task(s, "Lubricate Linear Rails", 1, false, 1.2f);
-  add_task(s, "Clean Carbon Rods", 1, false, 8.4f);
-  add_task(s, "Clean Nozzle/Hotend", 0, false, 42.9f);
-  add_task(s, "Check PTFE Tube", 0, false, 1442.9f);
-  add_task(s, "Replace Carbon Filter", 0, true, 365);
-  add_task(s, "Dry the AMS desiccant", 0, true, 2);
-  add_task(s, "Custom task without a time", 1, false, 0);
+  add_task(s, "Replace HEPA and carbon filter", 2, TaskUnit::Days, -412);
+  add_task(s, "Lubricate the Z lead screws", 2, TaskUnit::Hours, -0.4f);
+  add_task(s, "Clean Build Plate", 2, TaskUnit::Prints, -3);
+  add_task(s, "Check Belt Tension", 1, TaskUnit::Days, 1);
+  add_task(s, "Lubricate the linear rails and check the belts", 1, TaskUnit::Hours, 1.2f);
+  add_task(s, "Clean Carbon Rods", 1, TaskUnit::Prints, 1);
+  add_task(s, "Clean Nozzle/Hotend", 0, TaskUnit::Grams, 850);
+  add_task(s, "Check PTFE Tube", 0, TaskUnit::Grams, 1500);
+  add_task(s, "Replace Carbon Filter", 0, TaskUnit::Days, 365);
+  add_task(s, "Dry the AMS desiccant", 0, TaskUnit::Days, 2);
+  add_task(s, "Custom task without a time", 1, TaskUnit::Hours, 0);
   s.tasks[10].timed = false;
-  add_task(s, "Another without a time", 0, false, 0);
+  add_task(s, "Another without a time", 0, TaskUnit::Hours, 0);
   s.tasks[11].timed = false;
+  std::stable_sort(s.tasks, s.tasks + s.taskCount, more_urgent); // as they come from Bambuddy
   return s;
 }
 

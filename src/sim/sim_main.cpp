@@ -20,6 +20,7 @@
 #include <SDL2/SDL.h>
 #include <lvgl.h>
 
+#include <algorithm>
 #include <curl/curl.h>
 #include <climits>
 
@@ -500,11 +501,14 @@ static void apply(const Job &job)
       Task &t = cur.tasks[i];
       if (t.id == job.arg) {
         t.level = 0;
-        t.left = t.days ? 30 : 100;
+        t.left = t.unit == TaskUnit::Days ? 30 : t.unit == TaskUnit::Grams ? 5000 : 300;
+        t.timed = true;
+        t.lastPerformed++;
       }
       if (t.level == 2) cur.tasksDue++;
       if (t.level == 1) cur.tasksWarn++;
     }
+    std::stable_sort(cur.tasks, cur.tasks + cur.taskCount, more_urgent);
     break;
   }
 }
@@ -942,6 +946,8 @@ static std::string slug(const std::string &text)
   while (!s.empty() && s.back() == '-') s.pop_back();
   return s;
 }
+
+static bool shows(const char *text) { return find_label_text(lv_screen_active(), text) != nullptr; }
 
 static bool expect(bool ok, const char *what)
 {
@@ -1454,44 +1460,70 @@ static int run_shots(const std::string &dir)
   ui_update(cur);
   tap(disp, WRENCH);
   if (!save(dir, "maintenance")) return 1;
-  lv_point_t gear = button("Hold for");
+  lv_point_t gear = button("Settings");
   press(disp, gear.x, gear.y, 750);
   if (!save(dir, "settings-hold")) return 1;
   release(); // a short hold stays on the maintenance screen
-  tap(disp, button(LV_SYMBOL_RIGHT));
+  const lv_point_t up = button(LV_SYMBOL_UP), down = button(LV_SYMBOL_DOWN);
+  tap(disp, up); // no way round from the first page to the last
+  if (!expect(shows("1/2"), "the up arrow left the first page")) return 1;
+  tap(disp, down);
   if (!save(dir, "maintenance-page-2")) return 1;
-  tap(disp, button("Back"));
+  tap(disp, down);
+  if (!expect(shows("2/2"), "the down arrow left the last page")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
   if (!save(dir, "maintenance-closed")) return 1;
 
-  // "Mark done" held part of the way, all the way (Bambuddy has it), and answered.
+  // Done held part of the way, all the way (Bambuddy has it), answered, and the list read again.
   answerAfterMs = 1200;
   tap(disp, WRENCH);
-  lv_point_t at = button("Mark done");
+  lv_point_t at = button("Done");
+  const unsigned sentBefore = mockCommands;
+  tap(disp, at);
   press(disp, at.x, at.y, 800);
   if (!save(dir, "maintenance-hold")) return 1;
   release();
+  if (!save(dir, "maintenance-hold-let-go")) return 1;
+  if (!expect(mockCommands == sentBefore, "a tap or a short hold marked a task done")) return 1;
   press(disp, at.x, at.y, 1700);
   if (!save(dir, "maintenance-hold-fired")) return 1;
   release();
-  spin(1000);
+  spin(800);
   lv_refr_now(disp);
   if (!save(dir, "maintenance-marked-done")) return 1;
-  tap(disp, button("Back"));
+  spin(1000);
+  lv_refr_now(disp);
+  if (!save(dir, "maintenance-resorted")) return 1;
+  if (!expect(mockCommands == sentBefore + 1 && !shows("Clean Build Plate") && shows("1/2"), "the task marked done didn't move")) return 1;
+
+  // On the last page: it stays there afterwards, until there are fewer pages.
+  tap(disp, down);
+  at = button("Done");
+  press(disp, at.x, at.y, 1700);
+  release();
+  spin(2000);
+  if (!expect(mockCommands == sentBefore + 2 && shows("2/2"), "marking a task done turned the page")) return 1;
+  cur.taskCount = 3;
+  cur.seq = nextSeq();
+  spin(50);
+  if (!expect(shows("1/1") && shows(cur.tasks[0].name), "a shorter list left an empty page")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
   spin(NOTICE_WAIT_MS);
 
-  // The other lists: every page of each. (With the tasks not read yet there is no wrench.)
-  for (const char *name : {"tasks-none", "tasks-one", "tasks-full"}) {
+  // The other lists: every page of each.
+  for (const char *name : {"tasks-none", "tasks-unknown", "tasks-one", "tasks-full", "idle"}) {
     cur = scenario_named(name);
     cur.seq = nextSeq();
     ui_update(cur);
     tap(disp, WRENCH);
     for (int page = 1, pages = (cur.taskCount + 3) / 4; page <= (pages ? pages : 1); page++) {
       char file[48];
-      snprintf(file, sizeof(file), "maintenance-%s-%d", name, page);
+      snprintf(file, sizeof(file), "maintenance-%s-%d", strcmp(name, "idle") == 0 ? "nothing-due" : name, page);
       if (!save(dir, file)) return 1;
-      if (page < pages) tap(disp, button(LV_SYMBOL_RIGHT));
+      if (page < pages) tap(disp, button(LV_SYMBOL_DOWN));
     }
-    tap(disp, button("Back"));
+    button("Settings"); // there whatever the list is
+    tap(disp, button(LV_SYMBOL_LEFT));
   }
 
   // Filament: the slots, the spool list for one (as it is read, then read), the materials and
@@ -1723,12 +1755,12 @@ static int run_shots(const std::string &dir)
   cur.seq = nextSeq();
   ui_update(cur);
   tap(disp, WRENCH);
-  at = button("Mark done");
+  at = button("Done");
   unsigned before = mockCommands;
   press(disp, at.x, at.y, 6000);
   release();
   if (mockCommands != before + 1) { fprintf(stderr, "Expected one command from a sustained hold\n"); return 1; }
-  at = button("Mark done");
+  at = button("Done");
   press(disp, at.x, at.y, 500);
   cur.httpCode = -11;
   cur.seq++;
@@ -2083,9 +2115,9 @@ static int run_demo(const std::string &dir)
   demo_tap(WRENCH);
   spin(2200);
   caption("Hold to mark a task done in Bambuddy.");
-  demo_hold(button("Mark done"));
+  demo_hold(button("Done"));
   spin(1800);
-  demo_tap(button("Back"));
+  demo_tap(button(LV_SYMBOL_LEFT));
 
   // Something is wrong.
   cur.progress = 31; // some time on

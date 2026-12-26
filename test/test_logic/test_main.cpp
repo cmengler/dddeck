@@ -443,7 +443,7 @@ static void test_tasks_sorted_by_urgency()
   TEST_ASSERT_EQUAL_INT(1, s.tasksWarn);
   const int expected[] = {4, 2, 5, 6, 1}; // due, due soon, then by time left (2 days = 48 h)
   for (int i = 0; i < 5; i++) TEST_ASSERT_EQUAL_INT(expected[i], s.tasks[i].id);
-  TEST_ASSERT_TRUE(s.tasks[2].days);
+  TEST_ASSERT_TRUE(s.tasks[2].unit == TaskUnit::Days);
   TEST_ASSERT_EQUAL_FLOAT(2, s.tasks[2].left);
 }
 
@@ -468,6 +468,46 @@ static void test_tasks_without_a_time_go_last()
   Snapshot fresh;
   read(R"({"detail": "oops"})", tasks_filter, [&](JsonDocument &d) { parse_tasks(d, fresh); });
   TEST_ASSERT_FALSE(fresh.tasksKnown);
+}
+
+static void test_tasks_counted_in_prints_or_grams()
+{
+  const char *json = R"({"maintenance_items": [
+    {"id": 1, "interval_type": "hours", "hours_until_due": 30},
+    {"id": 2, "interval_type": "prints", "hours_until_due": 0, "days_until_due": null, "count_until_due": 12.0},
+    {"id": 3, "interval_type": "grams", "hours_until_due": 0, "days_until_due": null, "count_until_due": 850.5},
+    {"id": 4, "interval_type": "days", "days_until_due": 1},
+    {"id": 5, "interval_type": "prints", "hours_until_due": 0, "days_until_due": null},
+    {"id": 6, "interval_type": "moons", "hours_until_due": 5, "count_until_due": 5},
+    {"id": 7, "interval_type": "prints", "hours_until_due": 0, "count_until_due": -3, "is_due": true},
+    {"id": 8, "interval_type": "grams", "hours_until_due": 0, "is_warning": true},
+    {"id": 9, "hours_until_due": 60}
+  ]})";
+  Snapshot s;
+  read(json, tasks_filter, [&](JsonDocument &d) { parse_tasks(d, s); });
+  // Due, due soon, then roughly 24, 24, 30, 42.5 and 60 hours; those without a remainder last.
+  const int order[] = {7, 8, 2, 4, 1, 3, 9, 5, 6};
+  const char *words[] = {"Overdue by 3 prints", "Due soon", "Due in 12 prints", "Due in 1 day", "Due in 30 print hours",
+                         "Due in 851 g of filament", "Due in 60 print hours", "Not due", "Not due"};
+  TEST_ASSERT_EQUAL_INT(9, s.taskCount);
+  for (int i = 0; i < 9; i++) {
+    char out[48];
+    TEST_ASSERT_EQUAL_INT(order[i], s.tasks[i].id);
+    format_due(out, sizeof(out), s.tasks[i]);
+    TEST_ASSERT_EQUAL_STRING(words[i], out);
+  }
+}
+
+static void test_long_task_names_are_kept()
+{
+  const char *json = R"({"maintenance_items": [
+    {"id": 1, "maintenance_type_name": "Replace HEPA and carbon filter", "hours_until_due": 1},
+    {"id": 2, "maintenance_type_name": "Lubricate the linear rails, the lead screws and the idler pulleys", "hours_until_due": 2}
+  ]})";
+  Snapshot s;
+  read(json, tasks_filter, [&](JsonDocument &d) { parse_tasks(d, s); });
+  TEST_ASSERT_EQUAL_STRING("Replace HEPA and carbon filter", s.tasks[0].name);
+  TEST_ASSERT_EQUAL_STRING("Lubricate the linear rails, the lead screws and", s.tasks[1].name); // 47 characters
 }
 
 static void test_tasks_close_together_keep_their_order()
@@ -1444,7 +1484,7 @@ static void test_due_text()
   t.left = 0.4f;
   format_due(out, sizeof(out), t);
   TEST_ASSERT_EQUAL_STRING("Due within the hour", out);
-  t.days = true;
+  t.unit = TaskUnit::Days;
   t.left = 1;
   format_due(out, sizeof(out), t);
   TEST_ASSERT_EQUAL_STRING("Due in 1 day", out);
@@ -1457,6 +1497,69 @@ static void test_due_text()
   t.timed = false; // Bambuddy sent no time: never an empty line
   format_due(out, sizeof(out), t);
   TEST_ASSERT_EQUAL_STRING("Not due", out);
+}
+
+static void expect_due(TaskUnit unit, int level, float left, const char *words)
+{
+  char out[48];
+  Task t;
+  t.unit = unit;
+  t.level = (uint8_t)level;
+  t.left = left;
+  format_due(out, sizeof(out), t);
+  TEST_ASSERT_EQUAL_STRING(words, out);
+}
+
+static void test_due_text_in_prints_and_grams()
+{
+  expect_due(TaskUnit::Prints, 0, 12, "Due in 12 prints");
+  expect_due(TaskUnit::Prints, 1, 1, "Due in 1 print");
+  expect_due(TaskUnit::Prints, 0, 0.4f, "Due in 1 print"); // not due yet, and never "Due in 0"
+  expect_due(TaskUnit::Prints, 2, -3, "Overdue by 3 prints");
+  expect_due(TaskUnit::Prints, 2, -1, "Overdue by 1 print");
+  expect_due(TaskUnit::Prints, 2, 0, "Due now");
+  expect_due(TaskUnit::Prints, 0, 0, "Due now");
+  expect_due(TaskUnit::Prints, 2, -0.6f, "Due now");
+  expect_due(TaskUnit::Grams, 0, 850, "Due in 850 g of filament");
+  expect_due(TaskUnit::Grams, 2, -120, "Overdue by 120 g of filament");
+  expect_due(TaskUnit::Grams, 2, 0, "Due now");
+  expect_due(TaskUnit::Grams, 2, -0.4f, "Due now");
+  expect_due(TaskUnit::Grams, 0, 999.4f, "Due in 999 g of filament");
+  expect_due(TaskUnit::Grams, 0, 999.6f, "Due in 1.0 kg of filament");
+  expect_due(TaskUnit::Grams, 0, 1500, "Due in 1.5 kg of filament");
+  expect_due(TaskUnit::Grams, 0, 1960, "Due in 2.0 kg of filament");
+  expect_due(TaskUnit::Grams, 2, -12340, "Overdue by 12.3 kg of filament");
+  expect_due(TaskUnit::Hours, 2, -1, "Overdue by 1 print hour");
+  expect_due(TaskUnit::Hours, 2, 0, "Due now");
+  expect_due(TaskUnit::Days, 0, 0.4f, "Due today");
+  expect_due(TaskUnit::Days, 2, -1, "Overdue by 1 day");
+}
+
+static void test_task_counts()
+{
+  Snapshot s;
+  char out[80];
+  auto expect = [&](int due, int soon, const char *words) {
+    s.tasksDue = due;
+    s.tasksWarn = soon;
+    format_task_counts(out, sizeof(out), s);
+    TEST_ASSERT_EQUAL_STRING(words, out);
+  };
+  strcpy(s.name, "X1C");
+  s.tasksKnown = true;
+  s.taskCount = 5;
+  expect(1, 2, "X1C \xC2\xB7 1 due \xC2\xB7 2 due soon");
+  expect(3, 0, "X1C \xC2\xB7 3 due");
+  expect(0, 1, "X1C \xC2\xB7 1 due soon");
+  expect(0, 0, "X1C \xC2\xB7 Nothing due");
+  s.taskCount = 0;
+  expect(0, 0, "X1C"); // no tasks: the box below says so
+  s.tasksKnown = false;
+  expect(0, 0, "X1C");
+  s.tasksKnown = true;
+  s.taskCount = 5;
+  s.name[0] = 0; // no name read: no separator in front
+  expect(1, 0, "1 due");
 }
 
 // From idle straight to heating: between Bambuddy sending a job and the printer
@@ -3150,6 +3253,8 @@ int main()
   RUN_TEST(test_plate_clear_setting);
   RUN_TEST(test_tasks_sorted_by_urgency);
   RUN_TEST(test_tasks_without_a_time_go_last);
+  RUN_TEST(test_tasks_counted_in_prints_or_grams);
+  RUN_TEST(test_long_task_names_are_kept);
   RUN_TEST(test_tasks_close_together_keep_their_order);
   RUN_TEST(test_tasks_keep_the_most_urgent_when_too_many);
   RUN_TEST(test_requests_match_bambuddy_api);
@@ -3192,6 +3297,8 @@ int main()
   RUN_TEST(test_progress_never_reads_done_early);
   RUN_TEST(test_durations);
   RUN_TEST(test_due_text);
+  RUN_TEST(test_due_text_in_prints_and_grams);
+  RUN_TEST(test_task_counts);
   RUN_TEST(test_a_sent_job_shows_until_the_printer_takes_it_up);
   RUN_TEST(test_status_lists_the_slots);
   RUN_TEST(test_assignments_for_this_printer);

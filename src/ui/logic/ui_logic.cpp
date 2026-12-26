@@ -318,13 +318,45 @@ void format_due(char *out, size_t size, const Task &t)
     snprintf(out, size, "%s", t.level == 2 ? "Due now" : t.level == 1 ? "Due soon" : "Not due");
     return;
   }
-  // Print hours and calendar days are different clocks; say which.
-  float a = t.left < 0 ? -t.left : t.left;
+  const float a = t.left < 0 ? -t.left : t.left;
   int n = (int)(a + 0.5f);
-  const char *unit = t.days ? (n == 1 ? "day" : "days") : (n == 1 ? "print hour" : "print hours");
-  if (a < 1 || n == 0) snprintf(out, size, "%s", t.level > 0 || t.left <= 0 ? "Due now" : t.days ? "Due today" : "Due within the hour");
-  else if (t.left < 0) snprintf(out, size, "Overdue by %d %s", n, unit);
-  else snprintf(out, size, "Due in %d %s", n, unit);
+  const bool now = t.level > 0 || t.left <= 0;
+  const bool counted = t.unit == TaskUnit::Prints || t.unit == TaskUnit::Grams;
+  if (a < 1 || n == 0) {
+    if (now || !counted) {
+      snprintf(out, size, "%s", now ? "Due now" : t.unit == TaskUnit::Days ? "Due today" : "Due within the hour");
+      return;
+    }
+    n = 1; // the last print or gram has begun
+  }
+  // Print hours and calendar days are different clocks; say which.
+  char amount[40];
+  switch (t.unit) {
+  case TaskUnit::Hours:  snprintf(amount, sizeof(amount), "%d print hour%s", n, n == 1 ? "" : "s"); break;
+  case TaskUnit::Days:   snprintf(amount, sizeof(amount), "%d day%s", n, n == 1 ? "" : "s"); break;
+  case TaskUnit::Prints: snprintf(amount, sizeof(amount), "%d print%s", n, n == 1 ? "" : "s"); break;
+  case TaskUnit::Grams:
+    if (n < 1000) snprintf(amount, sizeof(amount), "%d g of filament", n);
+    else snprintf(amount, sizeof(amount), "%d.%d kg of filament", (n + 50) / 1000, (n + 50) % 1000 / 100);
+    break;
+  }
+  snprintf(out, size, "%s %s", t.left < 0 ? "Overdue by" : "Due in", amount);
+}
+
+void format_task_counts(char *out, size_t size, const Snapshot &s)
+{
+  const char *dot = " \xC2\xB7 ";
+  int n = snprintf(out, size, "%s", s.name);
+  if (!s.tasksKnown || s.taskCount == 0) return;
+  auto add = [&](const char *text) {
+    if (n < (int)size) n += snprintf(out + n, size - n, "%s%s", n ? dot : "", text);
+  };
+  char part[24];
+  snprintf(part, sizeof(part), "%d due", s.tasksDue);
+  if (s.tasksDue) add(part);
+  snprintf(part, sizeof(part), "%d due soon", s.tasksWarn);
+  if (s.tasksWarn) add(part);
+  if (!s.tasksDue && !s.tasksWarn) add("Nothing due");
 }
 
 void format_lost(char *out, size_t size, const Snapshot &s)

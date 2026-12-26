@@ -1,5 +1,5 @@
 // The texts of the full-screen messages at start-up and during setup, in one place so the
-// simulator can show each screen with the words the panel really uses (see sim_main.cpp).
+// simulator can show each screen with the words the panel really uses (see shots.cpp).
 // Those with a % are snprintf formats; the comment says what goes in.
 #pragma once
 

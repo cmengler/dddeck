@@ -1,6 +1,6 @@
 // Looks over what is on the simulator's screen for things a person would trip on: text that
 // was cut off or lies on top of something else, and buttons too small for a finger. Run on
-// every screenshot (see sim_main.cpp); the findings go into checks.txt next to the pictures.
+// every screenshot (see shots.cpp); the findings go into checks.txt next to the pictures.
 #pragma once
 #include <string>
 

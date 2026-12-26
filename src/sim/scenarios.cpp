@@ -470,7 +470,7 @@ static Snapshot slots_none()
   return s;
 }
 
-// ---- maintenance lists (opened by the screenshot run, see sim_main.cpp)
+// ---- maintenance lists (opened by the screenshot run, see shots.cpp)
 
 static Snapshot tasks_none()
 {

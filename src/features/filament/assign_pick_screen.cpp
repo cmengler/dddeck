@@ -52,7 +52,7 @@ static SpoolMaterial materials[MAX_MATERIALS];
 static int materialCount = 0;
 
 static lv_obj_t *box;
-static UiButton btnBack, btnPage[2];
+static UiButton btnBack;
 static Pager pager;
 
 // ---------------------------------------------------------------- what a tap does
@@ -273,9 +273,9 @@ static void draw_spools(lv_obj_t *b)
   draw_pager(pager, page, pages);
 }
 
-static void choice(lv_obj_t *b, int cell, const char *name, int count, bool picked, const uint32_t *rgb, TapFn fn, int index)
+static void choice(lv_obj_t *b, int cell, int pages, const char *name, int count, bool picked, const uint32_t *rgb, TapFn fn, int index)
 {
-  const int w = (INNER_W - (GRID_COLS - 1) * GAP) / GRID_COLS, h = (BODY_H - 3 * GAP) / 4;
+  const int w = (list_width(pages) - (GRID_COLS - 1) * GAP) / GRID_COLS, h = (BODY_H - 3 * GAP) / 4;
   lv_obj_t *c = list_row(b, cell % GRID_COLS * (w + GAP), cell / GRID_COLS * (h + GAP), w, h, 10, 8, picked);
   if (rgb) {
     lv_obj_t *dot = swatch_dot(c, 18, *rgb);
@@ -291,7 +291,7 @@ static void choice(lv_obj_t *b, int cell, const char *name, int count, bool pick
 
 static void draw_materials(lv_obj_t *b)
 {
-  lv_obj_t *h = titles("Material", "Number of spools of each");
+  titles("Material", "Number of spools of each");
   if (const char *why = not_ready()) return list_note(b, INNER_W, why);
   materialCount = bambuddy_spool_materials(materials, MAX_MATERIALS);
   const int pages = pages_for(materialCount + 1, GRID);
@@ -299,16 +299,11 @@ static void draw_materials(lv_obj_t *b)
   for (int i = 0; i < GRID && page * GRID + i <= materialCount; i++) {
     const int at = page * GRID + i;
     const char *name = at ? materials[at - 1].name : "";
-    choice(b, i, at ? name : "All materials", at ? materials[at - 1].count : bambuddy_spool_colours("", none),
+    choice(b, i, pages, at ? name : "All materials", at ? materials[at - 1].count : bambuddy_spool_colours("", none),
            strcasecmp(name, material) == 0, nullptr, material_tap, at);
   }
-  if (pages > 1) { // more than a screenful is rare: the arrows only come then
-    page_arrow(btnPage[0], h, LV_SYMBOL_UP, page_fire, -1, INNER_W - 96, 0, 44, HEAD_H, page > 0);
-    page_arrow(btnPage[1], h, LV_SYMBOL_DOWN, page_fire, 1, INNER_W - 44, 0, 44, HEAD_H, page + 1 < pages);
-    char mark[16];
-    page_mark(mark, sizeof(mark), page, pages);
-    lv_obj_align(text(h, Text::LabelSmall, C_PRINT_DIM, mark), LV_ALIGN_RIGHT_MID, print_px(-104), 0);
-  }
+  make_pager(pager, b, page_fire);
+  draw_pager(pager, page, pages);
 }
 
 static void draw_colours(lv_obj_t *b)
@@ -317,9 +312,9 @@ static void draw_colours(lv_obj_t *b)
   if (const char *why = not_ready()) return list_note(b, INNER_W, why);
   int count[SPOOL_COLOURS];
   const int all = bambuddy_spool_colours(material, count);
-  choice(b, 0, "All colours", all, colour == ANY_COLOUR, nullptr, colour_tap, 0);
+  choice(b, 0, 1, "All colours", all, colour == ANY_COLOUR, nullptr, colour_tap, 0);
   for (int i = 0; i < SPOOL_COLOURS; i++)
-    choice(b, i + 1, spool_colours[i].name, count[i], colour == i, &spool_colours[i].rgb, colour_tap, i + 1);
+    choice(b, i + 1, 1, spool_colours[i].name, count[i], colour == i, &spool_colours[i].rgb, colour_tap, i + 1);
 }
 
 static void draw_number(lv_obj_t *b)

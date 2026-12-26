@@ -29,8 +29,8 @@ static lv_obj_t *listBox = nullptr;
 static lv_obj_t *lblEmpty;
 static lv_obj_t *row[PRINTER_PAGE], *lblName[PRINTER_PAGE], *lblModel[PRINTER_PAGE];
 static lv_obj_t *lblState[PRINTER_PAGE], *lblPct[PRINTER_PAGE], *bar[PRINTER_PAGE];
-static lv_obj_t *lblPage;
-static UiButton btnBack, btnUp, btnDown, btnHome;
+static UiButton btnBack, btnHome;
+static Pager pager;
 static int page = 0;
 static int highlightId = 0; // the printer being managed, outlined on the list
 static int openingId = 0;   // a tap is waiting for this printer's first status
@@ -140,24 +140,13 @@ static void build()
 {
   if (listBox) return;
   listBox = make_screen();
-  btnUp = UiButton();
-  btnDown = UiButton();
 
   make_symbol(btnHome, listBox, LV_SYMBOL_LEFT, home_fire, 0, PAD, PAD, BACK_W, HEAD_H);
 
   const int railX = rail_x();
   const int bodyTop = body_top();
   const int bodyH = body_h();
-  ui_button_create(btnUp, listBox, page_fire, -1);
-  lv_obj_set_pos(btnUp.btn, px(railX), px(bodyTop));
-  lv_obj_set_size(btnUp.btn, px(TARGET), px(TARGET));
-  ui_button_set(btnUp, LV_SYMBOL_UP, Kind::Quiet, false);
-  ui_button_create(btnDown, listBox, page_fire, 1);
-  lv_obj_set_pos(btnDown.btn, px(railX), px(bodyTop + bodyH - TARGET));
-  lv_obj_set_size(btnDown.btn, px(TARGET), px(TARGET));
-  ui_button_set(btnDown, LV_SYMBOL_DOWN, Kind::Quiet, false);
-
-  lblPage = text(listBox, Text::LabelSmall, C_PRINT_DIM, "");
+  make_pager(pager, part(listBox, PAD, TOP, INNER_W, BODY_H), page_fire);
 
   const int cardW = (railX - RAIL_GAP - MARGIN - CARD_GAP) / 2;
   const int cardH = (bodyH - CARD_GAP) / 2;
@@ -295,17 +284,7 @@ static void draw(const Snapshot &, const Roster &)
   build();
   PrinterWindow w = printer_window(roster.count, page);
   page = w.page;
-  ui_show(btnUp.btn, w.pages > 1);
-  ui_show(btnDown.btn, w.pages > 1);
-  ui_show(lblPage, w.pages > 1);
-  page_arrow_look(btnUp, w.up);
-  page_arrow_look(btnDown, w.down);
-  char line[16];
-  page_mark(line, sizeof(line), w.page, w.pages);
-  say(lblPage, line);
-  lv_obj_update_layout(lblPage);
-  lv_obj_set_pos(lblPage, px(rail_x() + TARGET / 2) - lv_obj_get_width(lblPage) / 2,
-                 px(body_top() + body_h() / 2) - lv_obj_get_height(lblPage) / 2);
+  draw_pager(pager, w.page, w.pages);
 
   ui_show(lblEmpty, roster.count == 0);
   if (roster.count == 0) lv_label_set_text(lblEmpty, roster.known ? "No printers." : "Asking Bambuddy...");

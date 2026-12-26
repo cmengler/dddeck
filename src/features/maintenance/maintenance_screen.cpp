@@ -29,7 +29,7 @@ static const uint32_t TASKS_IDLE_MS = 60000;  // then back to the status screen 
 static const int GAP = 4;
 static const int ROW = (BODY_H - (TASK_ROWS - 1) * GAP) / TASK_ROWS;
 
-static lv_obj_t *maintBox, *wrenchImg, *lblTasksCount, *lblSub, *listPane, *notePane, *lblNote;
+static lv_obj_t *maintBox, *wrenchImg, *lblTasksCount, *lblSub, *listPane, *notePane, *note;
 static lv_obj_t *taskRow[TASK_ROWS], *lblTaskName[TASK_ROWS], *lblTaskDue[TASK_ROWS];
 static IconRing taskRing[TASK_ROWS];
 static UiButton btnWrench, btnBack;
@@ -114,9 +114,7 @@ static void build()
   make_pager(pager, listPane, page_fire);
 
   notePane = part(maintBox, PAD, TOP, INNER_W, BODY_H);
-  paint(notePane, C_PRINT_BG, C_PRINT_TRACK, 12);
-  lblNote = middle(words(notePane, Text::BodySmall, C_PRINT_DIM));
-  lv_obj_center(lblNote);
+  note = list_note(notePane, "");
 }
 
 static void close(bool now)
@@ -177,7 +175,7 @@ static void draw(const Snapshot &s, const Roster &)
   const bool have = shownCount > 0;
   ui_show(listPane, have);
   ui_show(notePane, !have);
-  say(lblNote, s.tasksKnown ? "No maintenance tasks for this printer" : "Bambuddy hasn't sent the tasks yet");
+  note_say(note, s.tasksKnown ? "No maintenance tasks for this printer" : "Bambuddy hasn't sent the tasks yet");
 
   const PrinterWindow w = printer_window(shownCount, page);
   page = w.page;

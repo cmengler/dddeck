@@ -6,6 +6,7 @@
 #include "ui/panel.h"
 #include "ui/button_kind.h"
 #include "ui/format.h"
+#include "ui/components/card.h"
 #include "ui/components/header.h"
 #include "ui/components/icon_button.h"
 #include "ui/components/pager.h"
@@ -22,7 +23,7 @@
 #include <cstring>
 
 static lv_obj_t *box = nullptr;
-static lv_obj_t *lblCount, *lblEmpty;
+static lv_obj_t *lblCount, *note;
 static PrinterTile tile[PRINTER_PAGE];
 static UiButton btnBack, btnHome;
 static Pager pager;
@@ -129,7 +130,7 @@ static void build()
     lv_obj_add_event_cb(tile[i].box, tile_fire, LV_EVENT_CLICKED, (void *)(intptr_t)i);
   }
   make_pager(pager, body, page_fire);
-  lblEmpty = text(body, Text::Hint, C_PRINT_DIM, "");
+  note = list_note(body, "");
 }
 
 static void draw(const Snapshot &, const Roster &)
@@ -142,8 +143,8 @@ static void draw(const Snapshot &, const Roster &)
   char line[24] = "";
   if (roster.count) snprintf(line, sizeof(line), roster.count == 1 ? "%d printer" : "%d printers", roster.count);
   say(lblCount, line);
-  ui_show(lblEmpty, roster.count == 0);
-  if (roster.count == 0) say(lblEmpty, roster.known ? "No printers." : "Asking Bambuddy...");
+  ui_show(note, roster.count == 0);
+  if (roster.count == 0) note_say(note, roster.known ? "No printers." : "Asking Bambuddy...");
 
   for (int i = 0; i < PRINTER_PAGE; i++) {
     const bool on = i < w.count;

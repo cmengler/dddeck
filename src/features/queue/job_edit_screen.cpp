@@ -252,13 +252,6 @@ static void head(const char *title, const char *sub, uint32_t subColour = C_PRIN
   lv_obj_align(dots, LV_ALIGN_RIGHT_MID, 0, 0);
 }
 
-static void statement(lv_obj_t *parent, int h, const char *line)
-{
-  lv_obj_t *o = build_statement(parent, h, {&icon_queue_sm, C_PRINT_CARD, C_PRINT_TRACK, C_PRINT_QUIET_TEXT}, 8);
-  lv_obj_t *l = middle(words(o, Text::Body, C_PRINT_WAIT));
-  ui_set_text(l, line, 2);
-}
-
 static void target_card(lv_obj_t *parent, int x, bool any, const char *title, const char *sub, bool can)
 {
   const bool picked = can && draft.any == any && (any || draft.printerId > 0 || view.item.printerId <= 0);
@@ -316,7 +309,7 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
   if (page >= pages) page = pages - 1;
   if (page < 0) page = 0;
   const int tileW = (list_width(pages) - gap) / 2;
-  if (!n) statement(b, FOOT_Y - 6, r.known ? "No printer here can run this file." : "The printers haven't been read yet.");
+  if (!n) list_note(b, r.known ? "No printer here can run this file." : "The printers haven't been read yet.", FOOT_Y - 6);
   for (int i = 0; i < JOB_TILES && page * JOB_TILES + i < n; i++) {
     const PrinterCard &p = *fit[page * JOB_TILES + i];
     const bool picked = p.id == draft.printerId;
@@ -406,7 +399,7 @@ static void draw_filament(lv_obj_t *b)
       lv_obj_align(pill, LV_ALIGN_TOP_RIGHT, -print_px(PAD + 48), print_px(PAD + 7));
     }
   }
-  if (!j.filamentsKnown) statement(b, FOOT_Y - 6, "The slots for this job are matched by Bambuddy when it starts.");
+  if (!j.filamentsKnown) list_note(b, "The slots for this job are matched by Bambuddy when it starts.", FOOT_Y - 6);
   const int pages = j.filamentCount ? (j.filamentCount + JOB_FILAMENT_ROWS - 1) / JOB_FILAMENT_ROWS : 1;
   if (page >= pages) page = pages - 1;
   if (page < 0) page = 0;
@@ -439,7 +432,7 @@ static void draw_slots(lv_obj_t *b)
   if (page >= pages) page = pages - 1;
   if (page < 0) page = 0;
   const int left = pages > 1 ? arrow + gap : 0, tileW = (INNER_W - 2 * left - 3 * gap) / JOB_TILES;
-  if (!t.count) statement(b, tileH, "Nothing is loaded in this printer.");
+  if (!t.count) list_note(b, "Nothing is loaded in this printer.", tileH);
   const JobTray *chosen = tray_by_id(t, pick);
   if (chosen && !tray_fits(f, *chosen, pickExact)) chosen = nullptr;
   for (int i = 0; i < JOB_TILES && page * JOB_TILES + i < t.count; i++) {
@@ -681,7 +674,7 @@ void jobedit_draw(const Roster &r)
     char line[96];
     job_problem(line, sizeof(line), store);
     head("Edit job", view.item.name);
-    statement(b, BODY_H, line);
+    list_note(b, line);
     return;
   }
   switch (step) {

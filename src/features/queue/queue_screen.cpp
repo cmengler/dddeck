@@ -55,7 +55,7 @@ static lv_obj_t *pill[QUEUE_ROWS], *lblPill[QUEUE_ROWS];
 static Pager pager;
 static int rowId[QUEUE_ROWS], pressedId = 0;
 // instead of rows: nothing queued, or no list
-static lv_obj_t *emptyPane, *emptyRing, *lblEmpty, *lblEmptyWhy;
+static lv_obj_t *emptyPane, *note;
 // job
 static lv_obj_t *jobPane, *jobPill, *lblJobPill, *lblWhere, *colour[QUEUE_COLOURS], *lblTime, *lblNote;
 static IconButton btnEdit, btnStart, btnMoveUp, btnMoveDown, btnRemove;
@@ -199,10 +199,7 @@ static void build_list()
 static void build_empty()
 {
   emptyPane = part(box, PAD, TOP, INNER_W, BODY_H);
-  lv_obj_t *o = build_statement(emptyPane, BODY_H, {&icon_queue_sm, C_PRINT_CARD, C_PRINT_TRACK, C_PRINT_QUIET_TEXT}, 8);
-  emptyRing = lv_obj_get_child(o, 0);
-  lblEmpty = middle(words(o, Text::Statement, C_TEXT));
-  lblEmptyWhy = middle(words(o, Text::Body, C_PRINT_WAIT));
+  note = list_note(emptyPane, "");
 }
 
 static void build_job()
@@ -277,13 +274,9 @@ static void draw_list()
   queue_counts(text, sizeof(text), info);
   say(lblSub, text);
   if (!have) {
-    const bool empty = info.state == QueueState::Ready;
-    ui_show(emptyRing, empty);
-    ui_show(lblEmpty, empty);
-    if (empty) say(lblEmpty, "Queue is empty");
-    if (empty) snprintf(text, sizeof(text), "Jobs sent from Bambuddy show up here.");
+    if (info.state == QueueState::Ready) snprintf(text, sizeof(text), "Queue is empty. Jobs sent from Bambuddy show up here.");
     else queue_problem(text, sizeof(text), info);
-    say(lblEmptyWhy, text);
+    note_say(note, text);
     return;
   }
 

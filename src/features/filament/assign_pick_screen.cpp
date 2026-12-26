@@ -173,7 +173,7 @@ static void draw_printers(lv_obj_t *b, const Roster &r)
     if (r.printers[i].id == current) page = i / TILES;
   findCurrent = false;
   const int pages = pages_for(r.count, TILES);
-  if (!r.count) list_note(b, INNER_W, r.known ? "Bambuddy has no printers." : "The printers haven't been read yet.");
+  if (!r.count) list_note(b, r.known ? "Bambuddy has no printers." : "The printers haven't been read yet.");
   for (int i = 0; i < TILES && page * TILES + i < r.count; i++) {
     const PrinterCard &p = r.printers[page * TILES + i];
     PrinterTile t = make_printer_tile(b, i);
@@ -245,7 +245,7 @@ static void draw_spools(lv_obj_t *b)
   spools_at(0, 0, total);
   const int pages = pages_for(total, ROWS);
   const int got = why ? 0 : spools_at(page * ROWS, ROWS, total);
-  if (!got) list_note(b, INNER_W, why ? why : number ? "No spool with this number." : "No spools match. Change material or colour.");
+  if (!got) list_note(b, why ? why : number ? "No spool with this number." : "No spools match. Change material or colour.");
   const int gap = 4, rowH = (BODY_H - (ROWS - 1) * gap) / ROWS;
   for (int i = 0; i < got; i++) {
     const Spool &sp = shown[i];
@@ -285,7 +285,10 @@ static void choice(lv_obj_t *b, int cell, int pages, const char *name, int count
 static void draw_materials(lv_obj_t *b)
 {
   titles("Material", "Number of spools of each");
-  if (const char *why = not_ready()) return list_note(b, INNER_W, why);
+  if (const char *why = not_ready()) {
+    list_note(b, why);
+    return;
+  }
   materialCount = bambuddy_spool_materials(materials, MAX_MATERIALS);
   const int pages = pages_for(materialCount + 1, GRID);
   int none[SPOOL_COLOURS];
@@ -302,7 +305,10 @@ static void draw_materials(lv_obj_t *b)
 static void draw_colours(lv_obj_t *b)
 {
   titles("Colour", material[0] ? material : "All materials");
-  if (const char *why = not_ready()) return list_note(b, INNER_W, why);
+  if (const char *why = not_ready()) {
+    list_note(b, why);
+    return;
+  }
   int count[SPOOL_COLOURS];
   const int all = bambuddy_spool_colours(material, count);
   choice(b, 0, 1, "All colours", all, colour == ANY_COLOUR, nullptr, colour_tap, 0);
@@ -313,7 +319,10 @@ static void draw_colours(lv_obj_t *b)
 static void draw_number(lv_obj_t *b)
 {
   titles("Find by number", "Type the number written on the spool");
-  if (const char *why = not_ready()) return list_note(b, INNER_W, why);
+  if (const char *why = not_ready()) {
+    list_note(b, why);
+    return;
+  }
   Spool first;
   int total;
   bambuddy_spools_numbered(typed, 0, &first, 1, total);

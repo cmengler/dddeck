@@ -132,7 +132,7 @@ static void draw(const Snapshot &s, const Roster &r)
 
   lv_obj_t *b = part(box, PAD, TOP, INNER_W, BODY_H);
   if (unread || !s.slotCount) { // the page is kept for when they are there
-    list_note(b, INNER_W, unread ? "Reading slots..." : "This printer reports no filament slots");
+    list_note(b, unread ? "Reading slots..." : "This printer reports no filament slots");
     return;
   }
   const PrinterWindow w = printer_window(s.slotCount, page); // four rows to a page here too
